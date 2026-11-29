@@ -145,8 +145,7 @@ var lh=$$("h1,h2,p").find(function(h){var t=(h.textContent||"").trim().toLowerCa
           if(wpUrl)URL.revokeObjectURL(wpUrl);
           wpIsVid=detectVideo(tx.result);
           wpUrl=URL.createObjectURL(tx.result);
-          applyAll();
-          renderModal();
+          applyAll();renderModal();
         }
       };
     });
@@ -184,6 +183,8 @@ var lh=$$("h1,h2,p").find(function(h){var t=(h.textContent||"").trim().toLowerCa
     'html.w-wp-full body{background:#09090b!important}',
     'html.w-wp-full #root,html.w-wp-full #root>div:not([data-w-np="1"]),html.w-wp-full #root main,html.w-wp-full [data-w-base="1"]{background:transparent!important;background-color:transparent!important;background-image:none!important}',
     'html.w-wp-full #root{position:relative!important;z-index:1!important}',
+    '[data-w-np-bg="1"]{background-position:center center!important;background-size:cover!important;transform-origin:center center!important}',
+    'img[data-w-np-bg="1"],[data-w-np-bg="1"] img{left:0!important;top:0!important;right:0!important;bottom:0!important;width:100%!important;height:100%!important;object-fit:cover!important;object-position:center center!important;transform-origin:center center!important}',
     'html.w-wp-full [data-w-card="1"],html.w-wp-full [data-w-card="1"]:hover,html.w-wp-full [data-w-card="1"]:active{background-color:rgba(16,16,20,0.52)!important;background-image:none!important}',
     'html.w-wp-full [data-w-hero="1"],html.w-wp-full [data-w-hero="1"]:hover,html.w-wp-full [data-w-hero="1"]:active,html.w-wp-full [data-w-hero="1"]:focus-within{background-color:rgba(12,12,16,0.68)!important;background-image:linear-gradient(180deg,rgba(10,10,14,0.78) 0%,rgba(12,12,16,0.56) 100%)!important}',
     'html.w-wp-full [data-w-hero-tint="1"],html.w-wp-full [data-w-hero="1"]:hover [data-w-hero-tint="1"],html.w-wp-full [data-w-hero="1"]:active [data-w-hero-tint="1"]{background:rgba(10,10,14,0.55)!important;opacity:1!important}',
@@ -278,7 +279,6 @@ var lh=$$("h1,h2,p").find(function(h){var t=(h.textContent||"").trim().toLowerCa
       var r=inp.getBoundingClientRect();
       if(r.width<=0||r.height<=0||r.top>180)continue;
       if(!/what do you want to play|search/i.test(ph)&&inp.type!=='search')continue;
-
       var pillEl=inp.parentElement;
       while(pillEl&&pillEl!==D.body&&pillEl.id!=='root'){
         var pr=pillEl.getBoundingClientRect();
@@ -288,7 +288,6 @@ var lh=$$("h1,h2,p").find(function(h){var t=(h.textContent||"").trim().toLowerCa
         }
         pillEl=pillEl.parentElement;
       }
-
       var hdr=pillEl?pillEl.parentElement:inp.parentElement;
       while(hdr&&hdr!==D.body&&hdr.id!=='root'){
         var hr=hdr.getBoundingClientRect();
@@ -316,7 +315,6 @@ var lh=$$("h1,h2,p").find(function(h){var t=(h.textContent||"").trim().toLowerCa
         hdr=hdr.parentElement;
       }
     }
-
     var rows=D.querySelectorAll('#root div');
     for(var j=0;j<rows.length;j++){
       var row=rows[j];
@@ -507,6 +505,22 @@ var lh=$$("h1,h2,p").find(function(h){var t=(h.textContent||"").trim().toLowerCa
     }
   }
 
+  function centerNpArtBg(np){
+    if(!np)return;
+    var nodes=np.querySelectorAll('div,img');
+    for(var i=0;i<nodes.length;i++){
+      var el=nodes[i];
+      var r=el.getBoundingClientRect();
+      var cs=W.getComputedStyle(el);
+      var hasBlur=/blur\(/i.test(cs.filter||'');
+      var isFull=(r.width>=W.innerWidth*0.85&&r.height>=W.innerHeight*0.72);
+      var hasBgImg=(el.tagName==='DIV'&&(el.textContent||'').trim().length===0&&(cs.backgroundImage||'').indexOf('url(')!==-1);
+      if((isFull&&(hasBlur||hasBgImg||el.tagName==='IMG'))||(hasBlur&&el.tagName==='IMG'&&r.height>=W.innerHeight*0.55)){
+        el.setAttribute('data-w-np-bg','1');
+      }
+    }
+  }
+
   function findNp(){
     var nodes=D.querySelectorAll('p,span,div');
     for(var i=0;i<nodes.length;i++){
@@ -526,6 +540,7 @@ var lh=$$("h1,h2,p").find(function(h){var t=(h.textContent||"").trim().toLowerCa
       if(best){
         best.setAttribute('data-w-np','1');
         hideNpThreeDots(best);
+        centerNpArtBg(best);
         return best;
       }
     }
