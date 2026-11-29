@@ -1,7 +1,9 @@
 (function () {
   var isNative = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
+  var isStandalone = window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone === true;
+  var isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 
-  if (!isNative && !document.getElementById("wrldify-get-app-btn")) {
+  if (!isNative && !isStandalone && !document.getElementById("wrldify-get-app-btn")) {
     var APK_URL = "https://github.com/trickzzclipzz/Wrldify/releases/download/latest/app-debug.apk";
 
     var btn = document.createElement("button");
@@ -11,33 +13,49 @@
       '<span>Get App</span>';
     btn.style.cssText = "position:fixed;bottom:84px;right:16px;z-index:999999;display:inline-flex;align-items:center;gap:6px;background:rgba(24,24,27,0.92);backdrop-filter:blur(12px);color:#fff;padding:9px 15px;border-radius:9999px;font-weight:600;font-size:13px;border:1px solid rgba(168,85,247,0.5);box-shadow:0 8px 24px rgba(0,0,0,0.75);cursor:pointer;font-family:inherit;";
 
+    var androidCard =
+      '<div style="background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.07);border-radius:14px;padding:14px;margin-bottom:10px;">' +
+        '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;">' +
+          '<span style="font-weight:600;font-size:14px;">Android</span>' +
+          '<span style="font-size:11px;color:#c084fc;background:rgba(168,85,247,0.15);padding:2px 8px;border-radius:9999px;font-weight:600;">APK</span>' +
+        '</div>' +
+        '<p style="font-size:12px;color:#a1a1aa;margin:0 0 12px;line-height:1.4;">Native app with offline saves and lock-screen controls.</p>' +
+        '<a href="' + APK_URL + '" target="_blank" rel="noopener noreferrer" style="display:flex;align-items:center;justify-content:center;gap:8px;background:#a855f7;color:#fff;font-weight:600;font-size:13px;padding:10px;border-radius:10px;text-decoration:none;">Download APK</a>' +
+      '</div>';
+
+    var iosCard =
+      '<div style="background:rgba(255,255,255,0.04);border:1px solid ' + (isIOS ? 'rgba(168,85,247,0.45)' : 'rgba(255,255,255,0.07)') + ';border-radius:14px;padding:14px;margin-bottom:10px;">' +
+        '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;">' +
+          '<span style="font-weight:600;font-size:14px;">iPhone / iPad</span>' +
+          '<span style="font-size:11px;color:' + (isIOS ? '#c084fc' : '#a1a1aa') + ';background:' + (isIOS ? 'rgba(168,85,247,0.15)' : 'rgba(255,255,255,0.08)') + ';padding:2px 8px;border-radius:9999px;font-weight:600;">iOS</span>' +
+        '</div>' +
+        '<p style="font-size:12px;color:#a1a1aa;margin:0;line-height:1.45;">Open in <strong style="color:#e4e4e7;">Safari</strong>, tap the <strong style="color:#e4e4e7;">Share</strong> button <span style="display:inline-flex;vertical-align:middle;"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#c084fc" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><polyline points="16 6 12 2 8 6"/><line x1="12" y1="2" x2="12" y2="15"/></svg></span>, then select <strong style="color:#e4e4e7;">Add to Home Screen</strong>.</p>' +
+      '</div>';
+
+    var desktopCard =
+      '<div style="background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.07);border-radius:14px;padding:14px;">' +
+        '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;">' +
+          '<span style="font-weight:600;font-size:14px;">Windows / Mac</span>' +
+          '<span style="font-size:11px;color:#a1a1aa;background:rgba(255,255,255,0.08);padding:2px 8px;border-radius:9999px;font-weight:600;">Desktop</span>' +
+        '</div>' +
+        '<p style="font-size:12px;color:#a1a1aa;margin:0;line-height:1.4;">Open in Chrome or Edge and click the <strong style="color:#e4e4e7;">Install</strong> icon in the address bar.</p>' +
+      '</div>';
+
+    var cardsHtml = isIOS ? (iosCard + androidCard + desktopCard) : (androidCard + iosCard + desktopCard);
+
     var modal = document.createElement("div");
     modal.style.cssText = "display:none;position:fixed;inset:0;z-index:1000000;background:rgba(0,0,0,0.82);backdrop-filter:blur(6px);align-items:center;justify-content:center;padding:16px;font-family:inherit;";
     modal.innerHTML =
-      '<div style="background:#121215;border:1px solid rgba(255,255,255,0.1);border-radius:20px;padding:24px;width:100%;max-width:380px;color:#fff;position:relative;box-shadow:0 24px 48px rgba(0,0,0,0.85);">' +
+      '<div style="background:#121215;border:1px solid rgba(255,255,255,0.1);border-radius:20px;padding:24px;width:100%;max-width:380px;color:#fff;position:relative;box-shadow:0 24px 48px rgba(0,0,0,0.85);max-height:88vh;overflow-y:auto;">' +
         '<button id="wrldify-close-modal" style="position:absolute;top:16px;right:16px;width:30px;height:30px;border-radius:9999px;background:rgba(255,255,255,0.06);border:none;color:#a1a1aa;font-size:16px;cursor:pointer;display:flex;align-items:center;justify-content:center;">✕</button>' +
-        '<div style="display:flex;align-items:center;gap:12px;margin-bottom:20px;">' +
+        '<div style="display:flex;align-items:center;gap:12px;margin-bottom:18px;">' +
           '<img src="/wrldify-logo.jpg" alt="Wrldify" style="width:44px;height:44px;border-radius:12px;object-fit:cover;border:1px solid rgba(255,255,255,0.12);" />' +
           '<div>' +
             '<h2 style="font-size:18px;font-weight:700;margin:0;letter-spacing:-0.01em;">Get Wrldify</h2>' +
-            '<p style="font-size:12px;color:#a1a1aa;margin:2px 0 0;">999 Vault • Mobile &amp; Desktop</p>' +
+            '<p style="font-size:12px;color:#a1a1aa;margin:2px 0 0;">999 Vault • Android, iOS &amp; Desktop</p>' +
           '</div>' +
         '</div>' +
-        '<div style="background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.07);border-radius:14px;padding:14px;margin-bottom:10px;">' +
-          '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;">' +
-            '<span style="font-weight:600;font-size:14px;">Android</span>' +
-            '<span style="font-size:11px;color:#c084fc;background:rgba(168,85,247,0.15);padding:2px 8px;border-radius:9999px;font-weight:600;">APK</span>' +
-          '</div>' +
-          '<p style="font-size:12px;color:#a1a1aa;margin:0 0 12px;line-height:1.4;">Native app with offline saves and background playback.</p>' +
-          '<a href="' + APK_URL + '" target="_blank" rel="noopener noreferrer" style="display:flex;align-items:center;justify-content:center;gap:8px;background:#a855f7;color:#fff;font-weight:600;font-size:13px;padding:10px;border-radius:10px;text-decoration:none;">Download APK</a>' +
-        '</div>' +
-        '<div style="background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.07);border-radius:14px;padding:14px;">' +
-          '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;">' +
-            '<span style="font-weight:600;font-size:14px;">Windows / PC</span>' +
-            '<span style="font-size:11px;color:#a1a1aa;background:rgba(255,255,255,0.08);padding:2px 8px;border-radius:9999px;font-weight:600;">Web App</span>' +
-          '</div>' +
-          '<p style="font-size:12px;color:#a1a1aa;margin:0;line-height:1.4;">Open in Chrome or Edge and click the <strong style="color:#e4e4e7;">Install</strong> icon in the address bar.</p>' +
-        '</div>' +
+        cardsHtml +
       '</div>';
 
     btn.onclick = function () { modal.style.display = "flex"; };
