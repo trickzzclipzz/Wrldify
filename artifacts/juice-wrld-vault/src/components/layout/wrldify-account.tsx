@@ -72,7 +72,7 @@ export function WrldifyAccountButton() {
         createdAt: new Date().toISOString(),
       };
       saveAccounts([...accounts, next]);
-      localStorage.setItem(SESSION_KEY, cleanUser);
+      localStorage.setItem(SESSION_KEY, cleanUser); window.dispatchEvent(new Event("storage"));
       setCurrentUser(cleanUser);
       setOpen(false);
       setPassword("");
@@ -87,7 +87,7 @@ export function WrldifyAccountButton() {
         setError("Invalid username or password.");
         return;
       }
-      localStorage.setItem(SESSION_KEY, match.username);
+      localStorage.setItem(SESSION_KEY, match.username); window.dispatchEvent(new Event("storage"));
       setCurrentUser(match.username);
       setOpen(false);
       setPassword("");
@@ -95,7 +95,7 @@ export function WrldifyAccountButton() {
   };
 
   const handleLogout = () => {
-    localStorage.removeItem(SESSION_KEY);
+    localStorage.removeItem(SESSION_KEY); window.dispatchEvent(new Event("storage"));
     setCurrentUser(null);
   };
 
