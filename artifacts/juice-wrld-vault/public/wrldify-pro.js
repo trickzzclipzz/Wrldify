@@ -168,8 +168,7 @@ var lh=$$("h1,h2,p").find(function(h){var t=(h.textContent||"").trim().toLowerCa
     '#w-wp-np{position:absolute;inset:0;z-index:0;pointer-events:none;overflow:hidden}',
     'html.w-wp-full body{background:#09090b!important}',
     'html.w-wp-full #root,html.w-wp-full #root>div,html.w-wp-full #root main,html.w-wp-full [data-w-base="1"]{background:transparent!important;background-color:transparent!important;background-image:none!important}',
-    'html.w-wp-full #root{position:relative!important;z-index:1!important}',
-    'html.w-wp-full [data-w-card="1"]{background-color:rgba(16,16,20,0.48)!important;background-image:none!important;backdrop-filter:blur(10px)!important;-webkit-backdrop-filter:blur(10px)!important}',
+    'html.w-wp-full [data-w-card="1"]{background-color:rgba(16,16,20,0.54)!important;background-image:none!important}',
     'html.w-wp-on #w-canvas-bg{display:none!important}',
     '.w-wpc{margin:14px 0;padding:14px;border-radius:14px;background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.12);color:#fff;font-family:inherit}',
     '.w-wpc h4{margin:0 0 10px;font-size:13px;font-weight:700;letter-spacing:.03em;text-transform:uppercase;color:#a1a1aa}',
@@ -197,11 +196,11 @@ var lh=$$("h1,h2,p").find(function(h){var t=(h.textContent||"").trim().toLowerCa
       var el=nodes[i];
       if(el.children.length)continue;
       var r=el.getBoundingClientRect();
-      if(r.width>0&&r.top<140&&/^PLAYING FROM/i.test((el.textContent||'').trim())){
+      if(r.width>0&&r.top<W.innerHeight*0.45&&/^PLAYING FROM/i.test((el.textContent||'').trim())){
         var p=el.parentElement;
         while(p&&p!==D.body&&p.id!=='root'){
           var pr=p.getBoundingClientRect();
-          if(pr.width>=W.innerWidth*0.9&&pr.height>=W.innerHeight*0.85)return p;
+          if(pr.width>=W.innerWidth*0.9&&pr.height>=W.innerHeight*0.7)return p;
           p=p.parentElement;
         }
       }
@@ -245,7 +244,7 @@ var lh=$$("h1,h2,p").find(function(h){var t=(h.textContent||"").trim().toLowerCa
       var r=el.getBoundingClientRect();
       if(r.width<32||r.height<20)continue;
       var cs=W.getComputedStyle(el);
-      if(cs.position==='fixed'&&r.height>110)continue;
+      if(cs.position==='fixed')continue;
       var bg=cs.backgroundColor,bi=cs.backgroundImage||'';
       var isDark=/rgba?\(\s*([0-5]?\d)\s*,\s*([0-5]?\d)\s*,\s*([0-6]?\d)(?:\s*,\s*(0\.[3-9]\d*|1))?\s*\)/.test(bg);
       var hasGrad=bi.indexOf('gradient')!==-1;
