@@ -28,7 +28,14 @@
     />
     <link rel="preconnect" href="https://juicewrldapi.com" />
     <title>Wrldify</title>
-  </head>
+    <link rel="manifest" href="/manifest.webmanifest" />
+  <meta name="theme-color" content="#09090b" />
+  <script>
+    if ("serviceWorker" in navigator) {
+      window.addEventListener("load", () => navigator.serviceWorker.register("/sw.js").catch(() => {}));
+    }
+  </script>
+</head>
   <body>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
