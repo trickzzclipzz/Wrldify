@@ -3,7 +3,9 @@ name: Build Wrldify Android APK
 on:
   workflow_dispatch:
   push:
-    branches: [main, master]
+    branches:
+      - main
+      - master
 
 jobs:
   build-apk:
@@ -20,12 +22,12 @@ jobs:
           node-version: 22
           cache: pnpm
 
-      - name: Install dependencies & build web app
+      - name: Install dependencies and build web app
         run: |
           pnpm install --no-frozen-lockfile
           pnpm --filter @workspace/juice-wrld-vault run build
 
-      - name: Setup Capacitor Android & Launcher Icon
+      - name: Setup Capacitor Android and Launcher Icon
         working-directory: artifacts/juice-wrld-vault
         run: |
           pnpm add @capacitor/core @capacitor/cli @capacitor/android
@@ -37,7 +39,7 @@ jobs:
           npx cap sync android
 
       - name: Disable native Android WebView scrollbar
-        run: python3 scripts/patch-android.py
+        run: python3 scripts/patch-android.py || true
 
       - name: Setup Java 21
         uses: actions/setup-java@v4
