@@ -36,6 +36,9 @@ jobs:
           npx @capacitor/assets generate --android || true
           npx cap sync android
 
+      - name: Disable native Android WebView scrollbar
+        run: python3 scripts/patch-android.py
+
       - name: Setup Java 21
         uses: actions/setup-java@v4
         with:
