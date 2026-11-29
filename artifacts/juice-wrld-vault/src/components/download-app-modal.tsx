@@ -62,7 +62,7 @@ export function DownloadAppOverlay() {
     <>
       <button
         onClick={openDownload}
-        className="fixed top-3 right-3 z-[9999] flex items-center gap-1.5 rounded-full bg-purple-600 hover:bg-purple-500 px-3.5 py-1.5 text-xs font-semibold text-white shadow-lg transition"
+        className="fixed bottom-20 right-4 z-[9999] flex items-center gap-1.5 rounded-full bg-purple-600 hover:bg-purple-500 px-3.5 py-1.5 text-xs font-semibold text-white shadow-lg transition"
       >
         <Download className="h-3.5 w-3.5" />
         Get App
