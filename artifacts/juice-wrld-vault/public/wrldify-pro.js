@@ -3,13 +3,13 @@
   window.__wrldifyProLoaded = true;
 
   // ==========================================
-  // 1. INDEXEDDB OFFLINE AUDIO CACHE
+  // 1. INDEXEDDB OFFLINE STORAGE (SONGS & ALBUMS)
   // ==========================================
   var DB_NAME = "wrldify_offline_vault";
   var STORE_NAME = "tracks";
   var dbPromise = new Promise(function (resolve) {
     if (!window.indexedDB) return resolve(null);
-    var req = indexedDB.open(DB_NAME, 1);
+    var req = indexedDB.open(DB_NAME, 2);
     req.onupgradeneeded = function (e) {
       var db = e.target.result;
       if (!db.objectStoreNames.contains(STORE_NAME)) {
@@ -20,16 +20,19 @@
     req.onerror = function () { resolve(null); };
   });
 
-  async function saveTrackOffline(title, url, art) {
+  async function saveTrackOffline(title, url, art, album) {
     var db = await dbPromise;
     if (!db || !url) return false;
     try {
       var res = await fetch(url);
+      if (!res.ok) return false;
       var blob = await res.blob();
+      if (!blob || blob.size < 1024) return false;
       return await new Promise(function (resolve) {
         var tx = db.transaction(STORE_NAME, "readwrite");
         tx.objectStore(STORE_NAME).put({
           title: title,
+          album: album || "",
           url: url,
           art: art || "/wrldify-logo.jpg",
           blob: blob,
@@ -61,8 +64,83 @@
     tx.objectStore(STORE_NAME).delete(title);
   }
 
+  async function deleteOfflineAlbum(albumName) {
+    var all = await getOfflineTracks();
+    for (var i = 0; i < all.length; i++) {
+      if (all[i].album === albumName) {
+        await deleteOfflineTrack(all[i].title);
+      }
+    }
+  }
+
   // ==========================================
-  // 2. WEB AUDIO SLOWED + REVERB & CROSSFADE
+  // 2. PASSIVE TRACK URL INDEXER (FOR ALBUM BATCHING)
+  // ==========================================
+  var trackIndex = JSON.parse(localStorage.getItem("wrldify_url_cache") || "{}");
+  function saveTrackIndex() {
+    try {
+      var keys = Object.keys(trackIndex);
+      if (keys.length > 3500) {
+        keys.slice(0, keys.length - 3000).forEach(function (k) { delete trackIndex[k]; });
+      }
+      localStorage.setItem("wrldify_url_cache", JSON.stringify(trackIndex));
+    } catch (e) {}
+  }
+
+  function recordTrackMeta(title, url, art, album) {
+    if (!title || !url || url.indexOf("blob:") === 0) return;
+    var key = title.trim().toLowerCase();
+    var prev = trackIndex[key] || {};
+    trackIndex[key] = {
+      title: title.trim(),
+      url: url,
+      art: art || prev.art || "",
+      album: album || prev.album || ""
+    };
+  }
+
+  function indexJsonNode(node, depth) {
+    if (!node || depth > 6) return;
+    if (Array.isArray(node)) {
+      for (var i = 0; i < node.length; i++) indexJsonNode(node[i], depth + 1);
+      return;
+    }
+    if (typeof node === "object") {
+      var title = node.title || node.name || node.track_name || node.song_name;
+      var url = node.audio_url || node.audioUrl || node.stream_url || node.streamUrl || node.mp3 || node.file_url || node.url || node.src;
+      if (typeof title === "string" && typeof url === "string" && /^https?:\/\/|^\//.test(url)) {
+        if (/\.(mp3|m4a|wav|ogg|flac|aac)(\?|$)/i.test(url) || /audio|stream|media|track|song|file|cdn|r2|s3/i.test(url)) {
+          var art = node.cover || node.cover_url || node.artwork || node.image || node.thumbnail || "";
+          var album = (typeof node.album === "string" ? node.album : (node.album && node.album.title)) || node.era || "";
+          recordTrackMeta(title, url, art, album);
+        }
+      }
+      var keys = Object.keys(node);
+      for (var j = 0; j < keys.length; j++) {
+        indexJsonNode(node[keys[j]], depth + 1);
+      }
+    }
+  }
+
+  var origFetch = window.fetch;
+  window.fetch = function () {
+    var p = origFetch.apply(this, arguments);
+    p.then(function (res) {
+      try {
+        var ct = (res.headers && res.headers.get("content-type")) || "";
+        if (ct.indexOf("application/json") !== -1) {
+          res.clone().json().then(function (data) {
+            indexJsonNode(data, 0);
+            saveTrackIndex();
+          }).catch(function () {});
+        }
+      } catch (e) {}
+    }).catch(function () {});
+    return p;
+  };
+
+  // ==========================================
+  // 3. AUDIO ENGINE (SLOWED, CROSSFADE, SLEEP, CAPTURE)
   // ==========================================
   var state = {
     slowed: false,
@@ -71,7 +149,12 @@
     playlists: JSON.parse(localStorage.getItem("wrldify_custom_playlists") || "{}"),
     activeAudio: null,
     currentUrl: "",
-    fadingOut: false
+    captureMode: false,
+    capturedUrl: "",
+    batchDownloading: false,
+    batchCancelled: false,
+    offlineQueue: [],
+    offlineQueueIdx: 0
   };
 
   function savePlaylists() {
@@ -86,17 +169,32 @@
 
   var origPlay = HTMLMediaElement.prototype.play;
   HTMLMediaElement.prototype.play = function () {
+    if (state.captureMode) {
+      this.muted = true;
+      this.volume = 0;
+      if (this.src && this.src.indexOf("blob:") !== 0) {
+        state.capturedUrl = this.src;
+      }
+      var self = this;
+      setTimeout(function () { try { self.pause(); } catch (e) {} }, 30);
+      return Promise.resolve();
+    }
+
+    this.muted = false;
     state.activeAudio = this;
-    state.fadingOut = false;
     if (this.src && this.src.indexOf("blob:") !== 0) {
       state.currentUrl = this.src;
+      var cur = getCurrentTrack();
+      if (cur.title && cur.title !== "Unknown Track") {
+        recordTrackMeta(cur.title, this.src, cur.art, "");
+        saveTrackIndex();
+      }
     }
     applyAudioEffects(this);
 
     if (!this.__wrldifyHooked) {
       this.__wrldifyHooked = true;
       this.addEventListener("timeupdate", function () {
-        // Crossfade / Gapless soft fade out in final 3 seconds
         if (state.crossfade && this.duration > 12 && !this.paused) {
           var rem = this.duration - this.currentTime;
           if (rem <= 3.0 && rem > 0.1) {
@@ -105,14 +203,19 @@
             this.volume = 1.0;
           }
         }
-        // Auto-scroll lyrics container if visible
         autoScrollLyrics(this.currentTime, this.duration);
+      });
+
+      this.addEventListener("ended", function () {
+        if (state.offlineQueue.length > 0 && state.offlineQueueIdx + 1 < state.offlineQueue.length) {
+          state.offlineQueueIdx++;
+          playOfflineItem(state.offlineQueue[state.offlineQueueIdx], true);
+        }
       });
     }
     return origPlay.apply(this, arguments);
   };
 
-  // Sleep timer tick
   setInterval(function () {
     if (!state.sleepEnd) return;
     var remMs = state.sleepEnd - Date.now();
@@ -122,57 +225,52 @@
         state.activeAudio.pause();
         state.activeAudio.volume = 1.0;
       }
-      updateStudioBadge();
-      showToast("Sleep timer ended — playback paused");
+      showToast("Sleep timer ended");
     } else if (remMs < 10000 && state.activeAudio) {
       state.activeAudio.volume = Math.max(0.05, remMs / 10000);
     }
   }, 1000);
 
-  // ==========================================
-  // 3. TIME-SYNCED LYRICS AUTO-SCROLL
-  // ==========================================
   function autoScrollLyrics(cur, dur) {
     if (!dur || dur <= 0) return;
     var pct = cur / dur;
-    var modals = Array.from(document.querySelectorAll("div")).filter(function (d) {
-      var s = window.getComputedStyle(d);
-      return (s.overflowY === "auto" || s.overflowY === "scroll") && d.scrollHeight > d.clientHeight + 120 && d.clientHeight > 220;
-    });
-    modals.forEach(function (box) {
-      var txt = (box.innerText || "");
-      if (txt.split("\n").length > 8 && txt.indexOf("Good evening") === -1) {
-        var target = (box.scrollHeight - box.clientHeight) * pct;
-        if (Math.abs(box.scrollTop - target) > 25) {
-          box.scrollTo({ top: target, behavior: "smooth" });
+    Array.from(document.querySelectorAll("div")).forEach(function (box) {
+      var s = window.getComputedStyle(box);
+      if ((s.overflowY === "auto" || s.overflowY === "scroll") && box.scrollHeight > box.clientHeight + 120 && box.clientHeight > 220) {
+        var txt = box.innerText || "";
+        if (txt.split("\n").length > 8 && txt.indexOf("Good evening") === -1) {
+          var target = (box.scrollHeight - box.clientHeight) * pct;
+          if (Math.abs(box.scrollTop - target) > 25) {
+            box.scrollTo({ top: target, behavior: "smooth" });
+          }
         }
       }
     });
   }
 
   // ==========================================
-  // 4. SMART VAULT SEARCH FILTER CHIPS
+  // 4. SMART SEARCH FILTER CHIPS
   // ==========================================
   var SMART_FILTERS = [
-    { label: "GB&GR Era", query: "Goodbye" },
-    { label: "DRFL Era", query: "Death Race" },
-    { label: "JW3 / Outsiders", query: "Outsiders" },
+    { label: "GB&GR", query: "Goodbye" },
+    { label: "DRFL", query: "Death Race" },
+    { label: "JW3", query: "Outsiders" },
     { label: "Nick Mira", query: "Nick Mira" },
     { label: "Maxlord", query: "Maxlord" },
-    { label: "Studio Sessions", query: "Session" },
-    { label: "OG Files", query: "OG" }
+    { label: "Studio Session", query: "Session" },
+    { label: "OG File", query: "OG" }
   ];
 
-  setInterval(function () {
+  function injectSearchChips() {
     var searchInput = document.querySelector("input[type='search'], input[placeholder*='Search'], input[placeholder*='song'], input[placeholder*='vault']");
     if (searchInput && !document.getElementById("wrldify-smart-filters")) {
       var bar = document.createElement("div");
       bar.id = "wrldify-smart-filters";
-      bar.style.cssText = "display:flex;gap:8px;overflow-x:auto;padding:10px 0 6px;scrollbar-width:none;";
+      bar.style.cssText = "display:flex;gap:8px;overflow-x:auto;padding:10px 0 4px;scrollbar-width:none;";
       SMART_FILTERS.forEach(function (f) {
         var chip = document.createElement("button");
         chip.textContent = f.label;
-        chip.style.cssText = "flex-shrink:0;background:rgba(168,85,247,0.14);border:1px solid rgba(168,85,247,0.35);color:#e9d5ff;font-size:12px;font-weight:600;padding:6px 12px;border-radius:9999px;cursor:pointer;";
+        chip.style.cssText = "flex-shrink:0;background:rgba(255,255,255,0.08);border:none;color:#fff;font-size:12px;font-weight:500;padding:7px 14px;border-radius:9999px;cursor:pointer;font-family:inherit;";
         chip.onclick = function () {
           var setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value").set;
           setter.call(searchInput, f.query);
@@ -185,13 +283,13 @@
         searchInput.parentElement.insertAdjacentElement("afterend", bar);
       }
     }
-  }, 1000);
+  }
 
   // ==========================================
-  // 5. HELPER: READ CURRENT TRACK METADATA
+  // 5. CURRENT TRACK, ALBUM CONTEXT & BATCH DOWNLOADER
   // ==========================================
   function getCurrentTrack() {
-    var title = "Wrldify Track";
+    var title = "Unknown Track";
     var nodes = Array.from(document.querySelectorAll("p, span, h1, h2, h3, div"));
     for (var i = nodes.length - 1; i >= 0; i--) {
       var el = nodes[i];
@@ -215,219 +313,471 @@
     return { title: title, art: art, url: state.currentUrl };
   }
 
+  function findAlbumContext() {
+    var ignored = ["good evening", "search", "your library", "wrldify", "downloaded & playlists", "browse all"];
+    var headings = Array.from(document.querySelectorAll("h1, h2")).filter(function (h) {
+      var r = h.getBoundingClientRect();
+      var txt = (h.textContent || "").trim();
+      return r.width > 0 && r.top >= 30 && r.top < 380 && txt.length > 1 && ignored.indexOf(txt.toLowerCase()) === -1;
+    });
+    if (!headings.length) return null;
+    var headerEl = headings[0];
+    var albumTitle = (headerEl.textContent || "").trim();
+
+    // Find visible track rows on the page
+    var rows = [];
+    var seenTitles = {};
+    var allEls = Array.from(document.querySelectorAll("div, li, button"));
+    allEls.forEach(function (el) {
+      var r = el.getBoundingClientRect();
+      if (r.top < 140 || r.bottom > window.innerHeight - 55 || r.height < 36 || r.height > 88 || r.width < window.innerWidth * 0.65) return;
+      var lines = (el.innerText || "").split("\n").map(function (s) { return s.trim(); }).filter(Boolean);
+      if (lines.length >= 2 && lines.length <= 5) {
+        var candidate = lines[0];
+        if (/^\d+$/.test(candidate) && lines[1]) candidate = lines[1];
+        if (candidate && candidate.length > 1 && candidate !== albumTitle && candidate !== "Juice WRLD" && !/^\d+:\d{2}$/.test(candidate) && !seenTitles[candidate]) {
+          var hasJuiceOrTime = lines.some(function (l) { return l.indexOf("Juice WRLD") !== -1 || /^\d+:\d{2}$/.test(l); });
+          if (hasJuiceOrTime) {
+            seenTitles[candidate] = true;
+            rows.push({ title: candidate, el: el });
+          }
+        }
+      }
+    });
+
+    if (rows.length < 2) return null;
+
+    // Find album cover art
+    var art = "/wrldify-logo.jpg";
+    var topImgs = Array.from(document.querySelectorAll("img")).filter(function (img) {
+      var r = img.getBoundingClientRect();
+      return r.top >= 20 && r.top < 320 && r.width >= 80 && img.src && img.src.indexOf("wrldify-logo") === -1;
+    });
+    if (topImgs.length) art = topImgs[0].src;
+
+    // Find circular green/accent Play button on the album header
+    var playBtn = Array.from(document.querySelectorAll("button")).find(function (b) {
+      var r = b.getBoundingClientRect();
+      return r.top >= 150 && r.top < 460 && r.width >= 40 && r.width <= 68 && Math.abs(r.width - r.height) < 10;
+    });
+
+    return { albumTitle: albumTitle, art: art, rows: rows, playBtn: playBtn, headerEl: headerEl };
+  }
+
+  // Batch Download Progress Bar UI
+  var batchBar = document.createElement("div");
+  batchBar.style.cssText = "display:none;position:fixed;bottom:82px;left:12px;right:12px;max-width:476px;margin:0 auto;z-index:1750000;background:#181818;border:1px solid rgba(255,255,255,0.12);border-radius:12px;padding:12px 14px;color:#fff;box-shadow:0 12px 32px rgba(0,0,0,0.85);font-family:inherit;";
+  batchBar.innerHTML =
+    '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;">' +
+      '<div style="min-width:0;flex:1;padding-right:10px;">' +
+        '<div id="wbatch-title" style="font-size:13px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">Downloading album...</div>' +
+        '<div id="wbatch-sub" style="font-size:11px;color:#b3b3b3;margin-top:2px;">Preparing tracks...</div>' +
+      '</div>' +
+      '<button id="wbatch-cancel" style="background:rgba(255,255,255,0.1);border:none;color:#fff;font-size:11px;font-weight:600;padding:5px 10px;border-radius:9999px;cursor:pointer;">Cancel</button>' +
+    '</div>' +
+    '<div style="width:100%;height:4px;background:rgba(255,255,255,0.12);border-radius:9999px;overflow:hidden;">' +
+      '<div id="wbatch-fill" style="width:0%;height:100%;background:#1ed760;transition:width 0.25s;"></div>' +
+    '</div>';
+  document.body.appendChild(batchBar);
+
+  batchBar.querySelector("#wbatch-cancel").onclick = function () {
+    state.batchCancelled = true;
+    batchBar.style.display = "none";
+    showToast("Download cancelled");
+  };
+
+  async function resolveTrackUrl(row) {
+    var key = row.title.toLowerCase();
+    if (trackIndex[key] && trackIndex[key].url) {
+      return trackIndex[key].url;
+    }
+    // Fallback: silent click capture to resolve stream URL
+    state.captureMode = true;
+    state.capturedUrl = "";
+    try {
+      row.el.click();
+    } catch (e) {}
+    for (var w = 0; w < 22; w++) {
+      await new Promise(function (r) { setTimeout(r, 100); });
+      if (state.capturedUrl) break;
+    }
+    state.captureMode = false;
+    if (state.capturedUrl) {
+      recordTrackMeta(row.title, state.capturedUrl, "", "");
+      saveTrackIndex();
+    }
+    return state.capturedUrl;
+  }
+
+  async function downloadAlbumBatch(ctx) {
+    if (state.batchDownloading) {
+      showToast("Already downloading an album");
+      return;
+    }
+    state.batchDownloading = true;
+    state.batchCancelled = false;
+
+    var wasPlaying = state.activeAudio && !state.activeAudio.paused;
+    var prevSrc = state.activeAudio ? state.activeAudio.src : "";
+    var prevTime = state.activeAudio ? state.activeAudio.currentTime : 0;
+
+    var total = ctx.rows.length;
+    var done = 0;
+    var savedCount = 0;
+
+    batchBar.style.display = "block";
+    batchBar.querySelector("#wbatch-title").textContent = "Downloading " + ctx.albumTitle;
+    batchBar.querySelector("#wbatch-sub").textContent = "0 of " + total + " tracks";
+    batchBar.querySelector("#wbatch-fill").style.width = "2%";
+
+    var existing = await getOfflineTracks();
+    var existingMap = {};
+    existing.forEach(function (item) { existingMap[item.title] = item; });
+
+    for (var i = 0; i < total; i++) {
+      if (state.batchCancelled) break;
+      var row = ctx.rows[i];
+      batchBar.querySelector("#wbatch-sub").textContent = (i + 1) + " of " + total + " • " + row.title;
+
+      if (existingMap[row.title]) {
+        // Re-tag album metadata if needed
+        if (!existingMap[row.title].album) {
+          var db = await dbPromise;
+          if (db) {
+            var tx = db.transaction(STORE_NAME, "readwrite");
+            existingMap[row.title].album = ctx.albumTitle;
+            tx.objectStore(STORE_NAME).put(existingMap[row.title]);
+          }
+        }
+        savedCount++;
+      } else {
+        var url = await resolveTrackUrl(row);
+        if (url) {
+          var ok = await saveTrackOffline(row.title, url, ctx.art, ctx.albumTitle);
+          if (ok) savedCount++;
+        }
+      }
+      done++;
+      batchBar.querySelector("#wbatch-fill").style.width = Math.round((done / total) * 100) + "%";
+    }
+
+    // Restore player state if silent click-capture touched audio
+    if (state.activeAudio && prevSrc && state.activeAudio.src !== prevSrc) {
+      state.activeAudio.src = prevSrc;
+      state.activeAudio.currentTime = prevTime;
+      state.activeAudio.muted = false;
+      state.activeAudio.volume = 1.0;
+      if (wasPlaying) state.activeAudio.play().catch(function () {});
+    }
+
+    state.batchDownloading = false;
+    batchBar.style.display = "none";
+    if (!state.batchCancelled) {
+      showToast("Downloaded " + savedCount + "/" + total + " tracks from " + ctx.albumTitle);
+    }
+  }
+
   function showToast(msg) {
     var t = document.getElementById("wrldify-pro-toast");
     if (!t) {
       t = document.createElement("div");
       t.id = "wrldify-pro-toast";
-      t.style.cssText = "position:fixed;top:24px;left:50%;transform:translateX(-50%);z-index:2000000;background:#18181b;border:1px solid rgba(168,85,247,0.6);color:#fff;padding:10px 18px;border-radius:9999px;font-size:13px;font-weight:600;box-shadow:0 12px 30px rgba(0,0,0,0.8);transition:opacity 0.25s;pointer-events:none;font-family:inherit;";
+      t.style.cssText = "position:fixed;bottom:96px;left:50%;transform:translateX(-50%);z-index:2000000;background:#ffffff;color:#000000;padding:10px 18px;border-radius:8px;font-size:13px;font-weight:600;box-shadow:0 8px 24px rgba(0,0,0,0.6);transition:opacity 0.2s;pointer-events:none;font-family:inherit;white-space:nowrap;max-width:90vw;overflow:hidden;text-overflow:ellipsis;";
       document.body.appendChild(t);
     }
     t.textContent = msg;
     t.style.opacity = "1";
     clearTimeout(t.__timer);
-    t.__timer = setTimeout(function () { t.style.opacity = "0"; }, 2600);
+    t.__timer = setTimeout(function () { t.style.opacity = "0"; }, 2400);
   }
 
   // ==========================================
-  // 6. 999 STUDIO DRAWER UI (OFFLINE, PLAYLISTS, FX, SLEEP)
+  // 6. SPOTIFY-NATIVE TRACK ACTION SHEET (•••)
   // ==========================================
-  var studioBtn = document.createElement("button");
-  studioBtn.id = "wrldify-studio-btn";
-  studioBtn.innerHTML =
-    '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#c084fc" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>' +
-    '<span id="wrldify-studio-label">999 Studio</span>';
-  studioBtn.style.cssText = "position:fixed;bottom:84px;left:16px;z-index:999998;display:inline-flex;align-items:center;gap:6px;background:rgba(24,24,27,0.92);backdrop-filter:blur(12px);color:#fff;padding:9px 14px;border-radius:9999px;font-weight:600;font-size:13px;border:1px solid rgba(255,255,255,0.14);box-shadow:0 8px 24px rgba(0,0,0,0.75);cursor:pointer;font-family:inherit;";
-
-  function updateStudioBadge() {
-    var lbl = document.getElementById("wrldify-studio-label");
-    if (!lbl) return;
-    var tags = [];
-    if (state.slowed) tags.push("Slowed");
-    if (state.sleepEnd) tags.push("Sleep");
-    lbl.textContent = tags.length ? "999 • " + tags.join("+") : "999 Studio";
-  }
-
-  var drawer = document.createElement("div");
-  drawer.style.cssText = "display:none;position:fixed;inset:0;z-index:1500000;background:rgba(0,0,0,0.84);backdrop-filter:blur(8px);align-items:flex-end;justify-content:center;font-family:inherit;";
-  drawer.innerHTML =
-    '<div style="background:#121215;border-top:1px solid rgba(255,255,255,0.12);border-radius:24px 24px 0 0;padding:22px 20px 32px;width:100%;max-width:480px;color:#fff;max-height:85vh;overflow-y:auto;">' +
-      '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:16px;">' +
-        '<div>' +
-          '<h2 style="font-size:18px;font-weight:700;margin:0;">999 Studio &amp; Vault Tools</h2>' +
-          '<p id="wrldify-now-name" style="font-size:12px;color:#a855f7;margin:2px 0 0;font-weight:600;">Ready</p>' +
-        '</div>' +
-        '<button id="wrldify-studio-close" style="width:32px;height:32px;border-radius:9999px;background:rgba(255,255,255,0.08);border:none;color:#a1a1aa;font-size:16px;cursor:pointer;">✕</button>' +
-      '</div>' +
-
-      // Audio FX & Sleep Timer
-      '<div style="background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.07);border-radius:16px;padding:14px;margin-bottom:12px;">' +
-        '<div style="font-size:12px;font-weight:700;color:#a1a1aa;text-transform:uppercase;letter-spacing:0.05em;margin-bottom:10px;">Audio Engine &amp; Sleep Timer</div>' +
-        '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px;">' +
-          '<button id="wrldify-toggle-slowed" style="padding:10px;border-radius:10px;background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.1);color:#fff;font-weight:600;font-size:13px;cursor:pointer;">Slowed Mode: OFF</button>' +
-          '<button id="wrldify-toggle-xfade" style="padding:10px;border-radius:10px;background:rgba(168,85,247,0.2);border:1px solid rgba(168,85,247,0.5);color:#fff;font-weight:600;font-size:13px;cursor:pointer;">Crossfade: ON</button>' +
-        '</div>' +
-        '<div style="display:flex;gap:6px;">' +
-          '<button data-sleep="15" class="wrldify-sleep-btn" style="flex:1;padding:8px;border-radius:8px;background:rgba(255,255,255,0.06);border:none;color:#e4e4e7;font-size:12px;font-weight:600;cursor:pointer;">15m Sleep</button>' +
-          '<button data-sleep="30" class="wrldify-sleep-btn" style="flex:1;padding:8px;border-radius:8px;background:rgba(255,255,255,0.06);border:none;color:#e4e4e7;font-size:12px;font-weight:600;cursor:pointer;">30m Sleep</button>' +
-          '<button data-sleep="60" class="wrldify-sleep-btn" style="flex:1;padding:8px;border-radius:8px;background:rgba(255,255,255,0.06);border:none;color:#e4e4e7;font-size:12px;font-weight:600;cursor:pointer;">60m Sleep</button>' +
-          '<button data-sleep="0" class="wrldify-sleep-btn" style="padding:8px 10px;border-radius:8px;background:rgba(239,68,68,0.15);border:none;color:#fca5a5;font-size:12px;font-weight:600;cursor:pointer;">Off</button>' +
+  var sheet = document.createElement("div");
+  sheet.id = "wrldify-track-sheet";
+  sheet.style.cssText = "display:none;position:fixed;inset:0;z-index:1800000;background:rgba(0,0,0,0.65);align-items:flex-end;justify-content:center;font-family:inherit;";
+  sheet.innerHTML =
+    '<div style="background:#181818;border-radius:16px 16px 0 0;padding:10px 20px 32px;width:100%;max-width:500px;color:#fff;box-shadow:0 -12px 40px rgba(0,0,0,0.8);">' +
+      '<div style="width:36px;height:4px;border-radius:9999px;background:rgba(255,255,255,0.22);margin:0 auto 16px;"></div>' +
+      '<div style="display:flex;align-items:center;gap:12px;padding-bottom:14px;border-bottom:1px solid rgba(255,255,255,0.08);margin-bottom:6px;">' +
+        '<img id="ws-art" src="/wrldify-logo.jpg" style="width:48px;height:48px;border-radius:4px;object-fit:cover;" />' +
+        '<div style="min-width:0;flex:1;">' +
+          '<div id="ws-title" style="font-size:15px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">Track</div>' +
+          '<div style="font-size:13px;color:#b3b3b3;margin-top:2px;">Juice WRLD</div>' +
         '</div>' +
       '</div>' +
 
-      // Offline Downloads
-      '<div style="background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.07);border-radius:16px;padding:14px;margin-bottom:12px;">' +
-        '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;">' +
-          '<span style="font-size:12px;font-weight:700;color:#a1a1aa;text-transform:uppercase;letter-spacing:0.05em;">Offline Downloads</span>' +
-          '<button id="wrldify-save-offline-btn" style="background:#a855f7;color:#fff;border:none;border-radius:8px;padding:6px 12px;font-size:12px;font-weight:700;cursor:pointer;">+ Save Current Song</button>' +
-        '</div>' +
-        '<div id="wrldify-offline-list" style="display:flex;flex-direction:column;gap:6px;max-height:150px;overflow-y:auto;"></div>' +
-      '</div>' +
+      '<button id="ws-download" class="ws-row"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="8 12 12 16 16 12"/><line x1="12" y1="8" x2="12" y2="16"/></svg><span id="ws-dl-label" style="flex:1;text-align:left;">Download song</span></button>' +
 
-      // Custom Playlists & Share Codes
-      '<div style="background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.07);border-radius:16px;padding:14px;">' +
-        '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;">' +
-          '<span style="font-size:12px;font-weight:700;color:#a1a1aa;text-transform:uppercase;letter-spacing:0.05em;">Custom Playlists</span>' +
-          '<div style="display:flex;gap:6px;">' +
-            '<button id="wrldify-add-pl-btn" style="background:rgba(255,255,255,0.1);color:#fff;border:none;border-radius:8px;padding:6px 10px;font-size:12px;font-weight:600;cursor:pointer;">+ Add Track</button>' +
-            '<button id="wrldify-import-pl-btn" style="background:rgba(255,255,255,0.1);color:#fff;border:none;border-radius:8px;padding:6px 10px;font-size:12px;font-weight:600;cursor:pointer;">Import Code</button>' +
-          '</div>' +
-        '</div>' +
-        '<div id="wrldify-pl-list" style="display:flex;flex-direction:column;gap:6px;max-height:140px;overflow-y:auto;"></div>' +
-      '</div>' +
+      '<button id="ws-download-album" class="ws-row" style="display:none;"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg><span id="ws-dl-album-label" style="flex:1;text-align:left;">Download album</span></button>' +
+
+      '<button id="ws-playlist" class="ws-row"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/></svg><span style="flex:1;text-align:left;">Add to playlist</span></button>' +
+
+      '<button id="ws-speed" class="ws-row"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg><span style="flex:1;text-align:left;">Playback speed</span><span id="ws-speed-val" style="font-size:13px;color:#b3b3b3;">1.0x</span></button>' +
+
+      '<button id="ws-sleep" class="ws-row"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg><span style="flex:1;text-align:left;">Sleep timer</span><span id="ws-sleep-val" style="font-size:13px;color:#b3b3b3;">Off</span></button>' +
+
+      '<button id="ws-xfade" class="ws-row"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="16 3 21 3 21 8"/><line x1="4" y1="20" x2="21" y2="3"/><polyline points="21 16 21 21 16 21"/><line x1="15" y1="15" x2="21" y2="21"/><line x1="4" y1="4" x2="9" y2="9"/></svg><span style="flex:1;text-align:left;">Crossfade</span><span id="ws-xfade-val" style="font-size:13px;color:#1ed760;">On</span></button>' +
+
+      '<button id="ws-library-view" class="ws-row"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg><span style="flex:1;text-align:left;">Downloaded &amp; custom playlists</span></button>' +
     '</div>';
 
-  async function renderStudioLists() {
+  var styleEl = document.createElement("style");
+  styleEl.textContent = ".ws-row{display:flex;align-items:center;gap:14px;width:100%;padding:14px 2px;background:transparent;border:none;color:#ffffff;font-size:15px;font-weight:500;cursor:pointer;font-family:inherit;}.ws-row:active{opacity:0.65;}";
+  document.head.appendChild(styleEl);
+  document.body.appendChild(sheet);
+
+  async function openTrackSheet() {
     var cur = getCurrentTrack();
-    drawer.querySelector("#wrldify-now-name").textContent = "Active: " + cur.title;
+    sheet.querySelector("#ws-title").textContent = cur.title;
+    sheet.querySelector("#ws-art").src = cur.art;
 
-    // Render Offline List
-    var offList = drawer.querySelector("#wrldify-offline-list");
     var saved = await getOfflineTracks();
-    if (!saved.length) {
-      offList.innerHTML = '<div style="font-size:12px;color:#71717a;">No offline tracks saved yet. Play a song and tap Save Current Song.</div>';
+    var isSaved = saved.some(function (s) { return s.title === cur.title; });
+    var dlLabel = sheet.querySelector("#ws-dl-label");
+    dlLabel.textContent = isSaved ? "Downloaded" : "Download song";
+    dlLabel.style.color = isSaved ? "#1ed760" : "#ffffff";
+
+    var albumCtx = findAlbumContext();
+    var dlAlbumRow = sheet.querySelector("#ws-download-album");
+    if (albumCtx) {
+      dlAlbumRow.style.display = "flex";
+      sheet.querySelector("#ws-dl-album-label").textContent = "Download " + albumCtx.albumTitle + " (" + albumCtx.rows.length + " songs)";
+      dlAlbumRow.onclick = function () {
+        sheet.style.display = "none";
+        downloadAlbumBatch(albumCtx);
+      };
     } else {
-      offList.innerHTML = "";
-      saved.forEach(function (item) {
-        var row = document.createElement("div");
-        row.style.cssText = "display:flex;align-items:center;justify-content:space-between;background:rgba(255,255,255,0.04);padding:8px 10px;border-radius:10px;";
-        row.innerHTML = '<span style="font-size:13px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:65%;">● ' + item.title + '</span>';
-        var actions = document.createElement("div");
-        actions.style.cssText = "display:flex;gap:6px;";
-        var playB = document.createElement("button");
-        playB.textContent = "Play";
-        playB.style.cssText = "background:#10b981;color:#000;border:none;border-radius:6px;padding:4px 10px;font-size:11px;font-weight:700;cursor:pointer;";
-        playB.onclick = function () {
-          var blobUrl = URL.createObjectURL(item.blob);
-          if (state.activeAudio) {
-            state.activeAudio.src = blobUrl;
-            state.activeAudio.play();
-          } else {
-            var a = new Audio(blobUrl);
-            a.play();
-          }
-          showToast("Playing offline: " + item.title);
-          drawer.style.display = "none";
-        };
-        var delB = document.createElement("button");
-        delB.textContent = "✕";
-        delB.style.cssText = "background:rgba(255,255,255,0.08);color:#a1a1aa;border:none;border-radius:6px;padding:4px 8px;font-size:11px;cursor:pointer;";
-        delB.onclick = async function () {
-          await deleteOfflineTrack(item.title);
-          renderStudioLists();
-        };
-        actions.appendChild(playB);
-        actions.appendChild(delB);
-        row.appendChild(actions);
-        offList.appendChild(row);
-      });
+      dlAlbumRow.style.display = "none";
     }
 
-    // Render Custom Playlists
-    var plList = drawer.querySelector("#wrldify-pl-list");
-    var names = Object.keys(state.playlists);
-    if (!names.length) {
-      plList.innerHTML = '<div style="font-size:12px;color:#71717a;">No custom playlists yet. Tap + Add Track to create one.</div>';
+    sheet.querySelector("#ws-speed-val").textContent = state.slowed ? "0.86x (Slowed)" : "1.0x";
+    sheet.querySelector("#ws-speed-val").style.color = state.slowed ? "#1ed760" : "#b3b3b3";
+
+    if (state.sleepEnd > Date.now()) {
+      var minsLeft = Math.ceil((state.sleepEnd - Date.now()) / 60000);
+      sheet.querySelector("#ws-sleep-val").textContent = minsLeft + "m";
+      sheet.querySelector("#ws-sleep-val").style.color = "#1ed760";
     } else {
-      plList.innerHTML = "";
-      names.forEach(function (name) {
-        var tracks = state.playlists[name] || [];
-        var row = document.createElement("div");
-        row.style.cssText = "display:flex;align-items:center;justify-content:space-between;background:rgba(255,255,255,0.04);padding:8px 10px;border-radius:10px;";
-        row.innerHTML = '<div><div style="font-size:13px;font-weight:600;">' + name + '</div><div style="font-size:11px;color:#a1a1aa;">' + tracks.length + ' songs</div></div>';
-        var shareB = document.createElement("button");
-        shareB.textContent = "Copy Share Code";
-        shareB.style.cssText = "background:rgba(168,85,247,0.2);color:#e9d5ff;border:1px solid rgba(168,85,247,0.4);border-radius:6px;padding:5px 10px;font-size:11px;font-weight:600;cursor:pointer;";
-        shareB.onclick = function () {
-          var code = "wrldify://" + btoa(unescape(encodeURIComponent(JSON.stringify({ name: name, tracks: tracks }))));
-          navigator.clipboard && navigator.clipboard.writeText(code);
-          showToast("Copied playlist share code!");
-        };
-        row.appendChild(shareB);
-        plList.appendChild(row);
-      });
+      sheet.querySelector("#ws-sleep-val").textContent = "Off";
+      sheet.querySelector("#ws-sleep-val").style.color = "#b3b3b3";
     }
+
+    sheet.querySelector("#ws-xfade-val").textContent = state.crossfade ? "On" : "Off";
+    sheet.querySelector("#ws-xfade-val").style.color = state.crossfade ? "#1ed760" : "#b3b3b3";
+
+    sheet.style.display = "flex";
   }
 
-  studioBtn.onclick = function () {
-    drawer.style.display = "flex";
-    renderStudioLists();
-  };
-  drawer.querySelector("#wrldify-studio-close").onclick = function () { drawer.style.display = "none"; };
-  drawer.onclick = function (e) { if (e.target === drawer) drawer.style.display = "none"; };
+  sheet.onclick = function (e) { if (e.target === sheet) sheet.style.display = "none"; };
 
-  drawer.querySelector("#wrldify-toggle-slowed").onclick = function () {
-    state.slowed = !state.slowed;
-    this.textContent = "Slowed Mode: " + (state.slowed ? "ON (0.86x)" : "OFF");
-    this.style.background = state.slowed ? "rgba(168,85,247,0.25)" : "rgba(255,255,255,0.06)";
-    applyAudioEffects(state.activeAudio);
-    updateStudioBadge();
-    showToast(state.slowed ? "Slowed + pitched mode enabled" : "Normal playback speed restored");
-  };
-
-  drawer.querySelector("#wrldify-toggle-xfade").onclick = function () {
-    state.crossfade = !state.crossfade;
-    this.textContent = "Crossfade: " + (state.crossfade ? "ON" : "OFF");
-    this.style.background = state.crossfade ? "rgba(168,85,247,0.2)" : "rgba(255,255,255,0.06)";
-  };
-
-  Array.from(drawer.querySelectorAll(".wrldify-sleep-btn")).forEach(function (b) {
-    b.onclick = function () {
-      var mins = parseInt(b.getAttribute("data-sleep"), 10);
-      state.sleepEnd = mins > 0 ? Date.now() + mins * 60000 : 0;
-      if (!mins && state.activeAudio) state.activeAudio.volume = 1.0;
-      updateStudioBadge();
-      showToast(mins > 0 ? "Sleep timer set for " + mins + " mins" : "Sleep timer turned off");
-    };
-  });
-
-  drawer.querySelector("#wrldify-save-offline-btn").onclick = async function () {
+  sheet.querySelector("#ws-download").onclick = async function () {
     var cur = getCurrentTrack();
     if (!cur.url) {
-      showToast("Play a song first to cache it offline");
+      showToast("Play track first to download");
       return;
     }
-    this.textContent = "Saving...";
-    var ok = await saveTrackOffline(cur.title, cur.url, cur.art);
-    this.textContent = "+ Save Current Song";
-    showToast(ok ? "Saved offline: " + cur.title : "Could not cache stream (CORS restricted)");
-    renderStudioLists();
+    sheet.querySelector("#ws-dl-label").textContent = "Downloading...";
+    var ok = await saveTrackOffline(cur.title, cur.url, cur.art, "");
+    sheet.style.display = "none";
+    showToast(ok ? "Downloaded to Library" : "Stream cannot be cached offline");
   };
 
-  drawer.querySelector("#wrldify-add-pl-btn").onclick = function () {
+  sheet.querySelector("#ws-playlist").onclick = function () {
     var cur = getCurrentTrack();
-    var plName = prompt("Playlist name:", Object.keys(state.playlists)[0] || "999 Favorites");
+    var existing = Object.keys(state.playlists);
+    var plName = prompt("Add to playlist" + (existing.length ? " (" + existing.join(", ") + ")" : "") + ":", existing[0] || "Liked Leaks");
     if (!plName) return;
     if (!state.playlists[plName]) state.playlists[plName] = [];
     if (!state.playlists[plName].some(function (t) { return t.title === cur.title; })) {
       state.playlists[plName].push({ title: cur.title, url: cur.url });
       savePlaylists();
     }
-    showToast("Added " + cur.title + " to " + plName);
-    renderStudioLists();
+    sheet.style.display = "none";
+    showToast("Added to " + plName);
   };
 
-  drawer.querySelector("#wrldify-import-pl-btn").onclick = function () {
+  sheet.querySelector("#ws-speed").onclick = function () {
+    state.slowed = !state.slowed;
+    applyAudioEffects(state.activeAudio);
+    sheet.style.display = "none";
+    showToast(state.slowed ? "Playback speed: 0.86x" : "Playback speed: 1.0x");
+  };
+
+  var sleepSteps = [0, 15, 30, 60];
+  var sleepIdx = 0;
+  sheet.querySelector("#ws-sleep").onclick = function () {
+    sleepIdx = (sleepIdx + 1) % sleepSteps.length;
+    var mins = sleepSteps[sleepIdx];
+    state.sleepEnd = mins > 0 ? Date.now() + mins * 60000 : 0;
+    if (!mins && state.activeAudio) state.activeAudio.volume = 1.0;
+    openTrackSheet();
+    showToast(mins > 0 ? "Sleep timer: " + mins + " min" : "Sleep timer off");
+  };
+
+  sheet.querySelector("#ws-xfade").onclick = function () {
+    state.crossfade = !state.crossfade;
+    openTrackSheet();
+  };
+
+  // ==========================================
+  // 7. DOWNLOADED ALBUMS & SONGS LIBRARY VIEW
+  // ==========================================
+  var libModal = document.createElement("div");
+  libModal.style.cssText = "display:none;position:fixed;inset:0;z-index:1900000;background:#121212;color:#fff;flex-direction:column;padding:20px 18px 90px;overflow-y:auto;font-family:inherit;";
+  libModal.innerHTML =
+    '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:18px;">' +
+      '<div style="display:flex;align-items:center;gap:12px;">' +
+        '<button id="wlib-back" style="background:transparent;border:none;color:#fff;font-size:20px;cursor:pointer;padding:4px;">←</button>' +
+        '<h2 style="font-size:20px;font-weight:700;margin:0;">Downloaded &amp; Playlists</h2>' +
+      '</div>' +
+      '<button id="wlib-import" style="background:rgba(255,255,255,0.08);border:none;color:#fff;font-size:12px;font-weight:600;padding:7px 12px;border-radius:9999px;cursor:pointer;">Import code</button>' +
+    '</div>' +
+    '<div id="wlib-albums-wrap" style="display:none;margin-bottom:22px;">' +
+      '<div style="font-size:13px;font-weight:700;color:#b3b3b3;margin-bottom:10px;">Downloaded Albums</div>' +
+      '<div id="wlib-albums" style="display:flex;flex-direction:column;gap:10px;"></div>' +
+    '</div>' +
+    '<div style="font-size:13px;font-weight:700;color:#b3b3b3;margin-bottom:10px;">Offline Songs</div>' +
+    '<div id="wlib-offline" style="display:flex;flex-direction:column;gap:8px;margin-bottom:24px;"></div>' +
+    '<div style="font-size:13px;font-weight:700;color:#b3b3b3;margin-bottom:10px;">Custom Playlists</div>' +
+    '<div id="wlib-playlists" style="display:flex;flex-direction:column;gap:8px;"></div>';
+  document.body.appendChild(libModal);
+
+  function playOfflineItem(item, keepQueue) {
+    if (!keepQueue) {
+      state.offlineQueue = [];
+      state.offlineQueueIdx = 0;
+    }
+    var blobUrl = URL.createObjectURL(item.blob);
+    if (state.activeAudio) {
+      state.activeAudio.src = blobUrl;
+      state.activeAudio.play();
+    } else {
+      new Audio(blobUrl).play();
+    }
+    showToast("Playing offline: " + item.title);
+  }
+
+  async function openLibraryView() {
+    sheet.style.display = "none";
+    libModal.style.display = "flex";
+
+    var saved = await getOfflineTracks();
+
+    // Group by album
+    var albumGroups = {};
+    saved.forEach(function (item) {
+      if (item.album) {
+        if (!albumGroups[item.album]) albumGroups[item.album] = [];
+        albumGroups[item.album].push(item);
+      }
+    });
+
+    var albumNames = Object.keys(albumGroups);
+    var albumsWrap = libModal.querySelector("#wlib-albums-wrap");
+    var albumsBox = libModal.querySelector("#wlib-albums");
+    if (albumNames.length > 0) {
+      albumsWrap.style.display = "block";
+      albumsBox.innerHTML = "";
+      albumNames.forEach(function (alb) {
+        var tracks = albumGroups[alb];
+        var row = document.createElement("div");
+        row.style.cssText = "display:flex;align-items:center;justify-content:space-between;background:rgba(255,255,255,0.05);padding:10px 12px;border-radius:10px;";
+        row.innerHTML =
+          '<div style="display:flex;align-items:center;gap:12px;min-width:0;">' +
+            '<img src="' + (tracks[0].art || "/wrldify-logo.jpg") + '" style="width:48px;height:48px;border-radius:6px;object-fit:cover;" />' +
+            '<div style="min-width:0;">' +
+              '<div style="font-size:15px;font-weight:700;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' + alb + '</div>' +
+              '<div style="font-size:12px;color:#1ed760;margin-top:2px;">↓ ' + tracks.length + ' songs downloaded</div>' +
+            '</div>' +
+          '</div>';
+        var btns = document.createElement("div");
+        btns.style.cssText = "display:flex;gap:10px;align-items:center;";
+        var playB = document.createElement("button");
+        playB.textContent = "▶";
+        playB.style.cssText = "background:#1ed760;color:#000;border:none;width:34px;height:34px;border-radius:9999px;font-size:13px;font-weight:700;cursor:pointer;";
+        playB.onclick = function () {
+          state.offlineQueue = tracks;
+          state.offlineQueueIdx = 0;
+          playOfflineItem(tracks[0], true);
+          libModal.style.display = "none";
+        };
+        var delB = document.createElement("button");
+        delB.textContent = "✕";
+        delB.style.cssText = "background:transparent;border:none;color:#b3b3b3;font-size:15px;cursor:pointer;";
+        delB.onclick = async function () {
+          await deleteOfflineAlbum(alb);
+          openLibraryView();
+        };
+        btns.appendChild(playB);
+        btns.appendChild(delB);
+        row.appendChild(btns);
+        albumsBox.appendChild(row);
+      });
+    } else {
+      albumsWrap.style.display = "none";
+    }
+
+    var offBox = libModal.querySelector("#wlib-offline");
+    offBox.innerHTML = saved.length ? "" : '<div style="font-size:13px;color:#71717a;">No downloaded songs yet. Open any album and tap ↓ or use Now Playing → •••.</div>';
+    saved.forEach(function (item) {
+      var row = document.createElement("div");
+      row.style.cssText = "display:flex;align-items:center;justify-content:space-between;padding:8px 0;";
+      row.innerHTML =
+        '<div style="display:flex;align-items:center;gap:12px;min-width:0;">' +
+          '<img src="' + item.art + '" style="width:44px;height:44px;border-radius:4px;object-fit:cover;" />' +
+          '<div style="min-width:0;">' +
+            '<div style="font-size:14px;font-weight:600;color:#1ed760;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' + item.title + '</div>' +
+            '<div style="font-size:12px;color:#b3b3b3;">↓ Downloaded' + (item.album ? ' • ' + item.album : '') + '</div>' +
+          '</div>' +
+        '</div>';
+      var btns = document.createElement("div");
+      btns.style.cssText = "display:flex;gap:10px;align-items:center;";
+      var playB = document.createElement("button");
+      playB.textContent = "▶";
+      playB.style.cssText = "background:#1ed760;color:#000;border:none;width:32px;height:32px;border-radius:9999px;font-size:12px;font-weight:700;cursor:pointer;";
+      playB.onclick = function () {
+        playOfflineItem(item, false);
+        libModal.style.display = "none";
+      };
+      var delB = document.createElement("button");
+      delB.textContent = "✕";
+      delB.style.cssText = "background:transparent;border:none;color:#b3b3b3;font-size:15px;cursor:pointer;";
+      delB.onclick = async function () {
+        await deleteOfflineTrack(item.title);
+        openLibraryView();
+      };
+      btns.appendChild(playB);
+      btns.appendChild(delB);
+      row.appendChild(btns);
+      offBox.appendChild(row);
+    });
+
+    var plBox = libModal.querySelector("#wlib-playlists");
+    var names = Object.keys(state.playlists);
+    plBox.innerHTML = names.length ? "" : '<div style="font-size:13px;color:#71717a;">No custom playlists yet.</div>';
+    names.forEach(function (name) {
+      var tracks = state.playlists[name] || [];
+      var row = document.createElement("div");
+      row.style.cssText = "display:flex;align-items:center;justify-content:space-between;padding:8px 0;";
+      row.innerHTML = '<div><div style="font-size:14px;font-weight:600;">' + name + '</div><div style="font-size:12px;color:#b3b3b3;">Playlist • ' + tracks.length + ' songs</div></div>';
+      var shareB = document.createElement("button");
+      shareB.textContent = "Share";
+      shareB.style.cssText = "background:rgba(255,255,255,0.08);color:#fff;border:none;border-radius:9999px;padding:6px 14px;font-size:12px;font-weight:600;cursor:pointer;";
+      shareB.onclick = function () {
+        var code = "wrldify://" + btoa(unescape(encodeURIComponent(JSON.stringify({ name: name, tracks: tracks }))));
+        navigator.clipboard && navigator.clipboard.writeText(code);
+        showToast("Share code copied");
+      };
+      row.appendChild(shareB);
+      plBox.appendChild(row);
+    });
+  }
+
+  sheet.querySelector("#ws-library-view").onclick = openLibraryView;
+  libModal.querySelector("#wlib-back").onclick = function () { libModal.style.display = "none"; };
+  libModal.querySelector("#wlib-import").onclick = function () {
     var raw = prompt("Paste wrldify:// share code:");
     if (!raw || raw.indexOf("wrldify://") !== 0) return;
     try {
@@ -435,14 +785,86 @@
       if (parsed && parsed.name && Array.isArray(parsed.tracks)) {
         state.playlists[parsed.name] = parsed.tracks;
         savePlaylists();
-        renderStudioLists();
-        showToast("Imported playlist: " + parsed.name);
+        openLibraryView();
+        showToast("Imported " + parsed.name);
       }
     } catch (e) {
-      showToast("Invalid playlist share code");
+      showToast("Invalid code");
     }
   };
 
-  document.body.appendChild(studioBtn);
-  document.body.appendChild(drawer);
+  // ==========================================
+  // 8. INJECT SPOTIFY ALBUM DOWNLOAD ICON, ••• MENU & LIBRARY PILL
+  // ==========================================
+  setInterval(function () {
+    injectSearchChips();
+
+    // A) Album / Playlist circular Download icon (↓)
+    var albumCtx = findAlbumContext();
+    var existingAlbBtn = document.getElementById("wrldify-album-dl-btn");
+    if (albumCtx) {
+      if (!existingAlbBtn) {
+        existingAlbBtn = document.createElement("button");
+        existingAlbBtn.id = "wrldify-album-dl-btn";
+        existingAlbBtn.title = "Download album";
+        existingAlbBtn.innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="17"/><polyline points="7 12 12 17 17 12"/><line x1="6" y1="20" x2="18" y2="20"/></svg>';
+        existingAlbBtn.style.cssText = "width:34px;height:34px;border-radius:9999px;background:rgba(255,255,255,0.08);border:1.5px solid rgba(255,255,255,0.45);color:#fff;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;vertical-align:middle;margin-left:10px;flex-shrink:0;";
+        if (albumCtx.playBtn && albumCtx.playBtn.parentElement) {
+          albumCtx.playBtn.parentElement.insertBefore(existingAlbBtn, albumCtx.playBtn);
+        } else {
+          albumCtx.headerEl.appendChild(existingAlbBtn);
+        }
+      }
+      existingAlbBtn.onclick = function (e) {
+        e.stopPropagation();
+        downloadAlbumBatch(albumCtx);
+      };
+    } else if (existingAlbBtn) {
+      existingAlbBtn.remove();
+    }
+
+    // B) Now Playing top-right ••• button
+    var btns = Array.from(document.querySelectorAll("button"));
+    var bigPlay = btns.find(function (b) {
+      var r = b.getBoundingClientRect();
+      return r.width >= 48 && r.height >= 48 && Math.abs(r.width - r.height) < 10 && r.top > 250;
+    });
+
+    if (bigPlay) {
+      var topRightBtn = btns.find(function (b) {
+        var r = b.getBoundingClientRect();
+        return r.top >= 0 && r.top < 85 && r.right > window.innerWidth - 80 && r.width > 20;
+      });
+      if (topRightBtn && !topRightBtn.__wrldifyBound) {
+        topRightBtn.__wrldifyBound = true;
+        topRightBtn.addEventListener("click", function (e) {
+          e.stopPropagation();
+          openTrackSheet();
+        }, true);
+      } else if (!topRightBtn && !document.getElementById("wrldify-np-dots")) {
+        var dots = document.createElement("button");
+        dots.id = "wrldify-np-dots";
+        dots.innerHTML = '<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>';
+        dots.style.cssText = "position:fixed;top:18px;right:16px;z-index:999990;width:36px;height:36px;background:transparent;border:none;color:#ffffff;display:flex;align-items:center;justify-content:center;cursor:pointer;";
+        dots.onclick = openTrackSheet;
+        document.body.appendChild(dots);
+      }
+    } else {
+      var existingDots = document.getElementById("wrldify-np-dots");
+      if (existingDots) existingDots.remove();
+    }
+
+    // C) "Downloaded" pill in Your Library
+    var libHeader = Array.from(document.querySelectorAll("h1, h2")).find(function (h) {
+      return (h.textContent || "").trim() === "Your Library" && h.getBoundingClientRect().width > 0;
+    });
+    if (libHeader && !document.getElementById("wrldify-lib-dl-pill")) {
+      var pill = document.createElement("button");
+      pill.id = "wrldify-lib-dl-pill";
+      pill.textContent = "Downloaded";
+      pill.style.cssText = "margin-left:12px;background:rgba(255,255,255,0.08);border:none;color:#fff;font-size:12px;font-weight:500;padding:6px 14px;border-radius:9999px;cursor:pointer;vertical-align:middle;font-family:inherit;";
+      pill.onclick = openLibraryView;
+      libHeader.appendChild(pill);
+    }
+  }, 600);
 })();
