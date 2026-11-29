@@ -143,7 +143,7 @@
   // 3. AUDIO ENGINE (SLOWED, CROSSFADE, SLEEP, CAPTURE)
   // ==========================================
   var state = {
-    slowed: false,
+    audioMode: "normal",
     crossfade: true,
     sleepEnd: 0,
     playlists: JSON.parse(localStorage.getItem("wrldify_custom_playlists") || "{}"),
@@ -161,10 +161,23 @@
     localStorage.setItem("wrldify_custom_playlists", JSON.stringify(state.playlists));
   }
 
+  var AUDIO_MODES = {
+    normal:    { label: "Normal",    rate: 1.0,  pitchShift: false },
+    slowed:    { label: "Slowed",    rate: 0.88, pitchShift: true },
+    deep:      { label: "Deep",      rate: 0.78, pitchShift: true },
+    nightcore: { label: "Nightcore", rate: 1.24, pitchShift: true },
+    spedup:    { label: "Sped Up",   rate: 1.14, pitchShift: true }
+  };
+  var AUDIO_MODE_KEYS = ["normal", "slowed", "deep", "nightcore", "spedup"];
+
   function applyAudioEffects(audio) {
     if (!audio) return;
-    audio.preservesPitch = !state.slowed;
-    audio.playbackRate = state.slowed ? 0.86 : 1.0;
+    var cfg = AUDIO_MODES[state.audioMode] || AUDIO_MODES.normal;
+    var preserve = !cfg.pitchShift;
+    audio.preservesPitch = preserve;
+    audio.mozPreservesPitch = preserve;
+    audio.webkitPreservesPitch = preserve;
+    audio.playbackRate = cfg.rate;
   }
 
   var origPlay = HTMLMediaElement.prototype.play;
@@ -514,7 +527,8 @@
 
       '<button id="ws-playlist" class="ws-row"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/></svg><span style="flex:1;text-align:left;">Add to playlist</span></button>' +
 
-      '<button id="ws-speed" class="ws-row"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg><span style="flex:1;text-align:left;">Playback speed</span><span id="ws-speed-val" style="font-size:13px;color:#b3b3b3;">1.0x</span></button>' +
+      '<button id="ws-speed" class="ws-row"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg><span style="flex:1;text-align:left;">Audio mode</span><span id="ws-speed-val" style="font-size:13px;color:#b3b3b3;">Normal</span></button>' +
+      '<div id="ws-mode-chips" style="display:flex;gap:6px;flex-wrap:wrap;padding:0 2px 10px;"></div>' +
 
       '<button id="ws-sleep" class="ws-row"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg><span style="flex:1;text-align:left;">Sleep timer</span><span id="ws-sleep-val" style="font-size:13px;color:#b3b3b3;">Off</span></button>' +
 
@@ -552,8 +566,27 @@
       dlAlbumRow.style.display = "none";
     }
 
-    sheet.querySelector("#ws-speed-val").textContent = state.slowed ? "0.86x (Slowed)" : "1.0x";
-    sheet.querySelector("#ws-speed-val").style.color = state.slowed ? "#1ed760" : "#b3b3b3";
+    var activeCfg = AUDIO_MODES[state.audioMode] || AUDIO_MODES.normal;
+    sheet.querySelector("#ws-speed-val").textContent = state.audioMode === "normal" ? "Normal" : activeCfg.label + " (" + activeCfg.rate + "x)";
+    sheet.querySelector("#ws-speed-val").style.color = state.audioMode !== "normal" ? "#1ed760" : "#b3b3b3";
+
+    var chipWrap = sheet.querySelector("#ws-mode-chips");
+    chipWrap.innerHTML = "";
+    AUDIO_MODE_KEYS.forEach(function (k) {
+      var m = AUDIO_MODES[k];
+      var isOn = state.audioMode === k;
+      var chip = document.createElement("button");
+      chip.textContent = m.label;
+      chip.style.cssText = "border:none;border-radius:9999px;padding:6px 12px;font-size:12px;font-weight:600;cursor:pointer;font-family:inherit;" +
+        (isOn ? "background:#1ed760;color:#000000;" : "background:rgba(255,255,255,0.08);color:#ffffff;");
+      chip.onclick = function () {
+        state.audioMode = k;
+        applyAudioEffects(state.activeAudio);
+        openTrackSheet();
+        showToast("Audio mode: " + m.label + " (" + m.rate + "x)");
+      };
+      chipWrap.appendChild(chip);
+    });
 
     if (state.sleepEnd > Date.now()) {
       var minsLeft = Math.ceil((state.sleepEnd - Date.now()) / 60000);
@@ -599,10 +632,12 @@
   };
 
   sheet.querySelector("#ws-speed").onclick = function () {
-    state.slowed = !state.slowed;
+    var idx = (AUDIO_MODE_KEYS.indexOf(state.audioMode) + 1) % AUDIO_MODE_KEYS.length;
+    state.audioMode = AUDIO_MODE_KEYS[idx];
+    var cfg = AUDIO_MODES[state.audioMode];
     applyAudioEffects(state.activeAudio);
-    sheet.style.display = "none";
-    showToast(state.slowed ? "Playback speed: 0.86x" : "Playback speed: 1.0x");
+    openTrackSheet();
+    showToast("Audio mode: " + cfg.label + " (" + cfg.rate + "x)");
   };
 
   var sleepSteps = [0, 15, 30, 60];
