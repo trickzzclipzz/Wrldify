@@ -14,18 +14,21 @@ export function DownloadAppOverlay() {
       window.matchMedia("(display-mode: standalone)").matches);
 
   useEffect(() => {
-    if (window.location.pathname === "/download") {
+    if (window.location.pathname === "/download" || window.location.hash === "#download") {
+      window.history.replaceState({}, "", "/");
       setOpen(true);
     }
-    const onPop = () => setOpen(window.location.pathname === "/download");
+    const onHash = () => {
+      if (window.location.hash === "#download") setOpen(true);
+    };
     const onBeforeInstall = (e: Event) => {
       e.preventDefault();
       setDeferredPrompt(e);
     };
-    window.addEventListener("popstate", onPop);
+    window.addEventListener("hashchange", onHash);
     window.addEventListener("beforeinstallprompt", onBeforeInstall);
     return () => {
-      window.removeEventListener("popstate", onPop);
+      window.removeEventListener("hashchange", onHash);
       window.removeEventListener("beforeinstallprompt", onBeforeInstall);
     };
   }, []);
@@ -33,13 +36,13 @@ export function DownloadAppOverlay() {
   if (isNativeApp) return null;
 
   const openDownload = () => {
-    window.history.pushState({}, "", "/download");
+    window.history.replaceState({}, "", "/#download");
     setOpen(true);
   };
 
   const closeDownload = () => {
-    if (window.location.pathname === "/download") {
-      window.history.pushState({}, "", "/");
+    if (window.location.hash === "#download") {
+      window.history.replaceState({}, "", "/");
     }
     setOpen(false);
   };
@@ -51,7 +54,7 @@ export function DownloadAppOverlay() {
       if (choice?.outcome === "accepted") setInstalled(true);
       setDeferredPrompt(null);
     } else {
-      alert("In Chrome or Edge on Windows/PC, click the Install App icon in the right side of the address bar (or Menu → Save and share → Install Wrldify).");
+      alert("In Chrome or Edge on Windows/PC, click the Install App icon in the right side of the address bar (or Menu -> Save and share -> Install Wrldify).");
     }
   };
 
@@ -59,14 +62,14 @@ export function DownloadAppOverlay() {
     <>
       <button
         onClick={openDownload}
-        className="fixed top-3 right-3 z-40 flex items-center gap-1.5 rounded-full bg-purple-600/90 hover:bg-purple-500 px-3.5 py-1.5 text-xs font-semibold text-white shadow-lg backdrop-blur transition"
+        className="fixed top-3 right-3 z-[9999] flex items-center gap-1.5 rounded-full bg-purple-600 hover:bg-purple-500 px-3.5 py-1.5 text-xs font-semibold text-white shadow-lg transition"
       >
         <Download className="h-3.5 w-3.5" />
         Get App
       </button>
 
       {open && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm">
+        <div className="fixed inset-0 z-[10000] flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm">
           <div className="relative w-full max-w-md rounded-2xl border border-white/10 bg-zinc-950 p-6 text-white shadow-2xl">
             <button
               onClick={closeDownload}
@@ -91,7 +94,6 @@ export function DownloadAppOverlay() {
             </div>
 
             <div className="space-y-3">
-              {/* Android APK Card */}
               <div className="rounded-xl border border-white/10 bg-white/5 p-4">
                 <div className="mb-2 flex items-center gap-2 font-semibold">
                   <Smartphone className="h-5 w-5 text-emerald-400" />
@@ -109,12 +111,8 @@ export function DownloadAppOverlay() {
                   <Download className="h-4 w-4" />
                   Download Android APK
                 </a>
-                <p className="mt-2 text-[11px] text-zinc-500">
-                  If prompted by Android, tap &ldquo;Install anyway&rdquo; / allow installs from your browser.
-                </p>
               </div>
 
-              {/* Windows / Desktop App Card */}
               <div className="rounded-xl border border-white/10 bg-white/5 p-4">
                 <div className="mb-2 flex items-center gap-2 font-semibold">
                   <Monitor className="h-5 w-5 text-purple-400" />
