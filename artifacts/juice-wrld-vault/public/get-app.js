@@ -48,3 +48,30 @@
   document.body.appendChild(modal);
   if (location.pathname === "/download" || location.hash === "#download") modal.style.display = "flex";
 })();
+
+
+(function () {
+  if (window.__nativeMediaWired) return;
+  window.__nativeMediaWired = true;
+  function pushState(playing) {
+    try {
+      if (!window.AndroidMedia) return;
+      var texts = Array.from(document.querySelectorAll("h1, h2, p, span"))
+        .map(function (el) { return (el.textContent || "").trim(); })
+        .filter(function (t) {
+          return t.length > 1 && t.length < 60 &&
+            t !== "Wrldify" && t !== "PLAYING FROM PLAYLIST" &&
+            t !== "Popular" && t !== "Juice WRLD" && t !== "Lyrics" && t !== "Queue";
+        });
+      var title = texts[0] || "Wrldify Track";
+      window.AndroidMedia.update(title, "Juice WRLD", !!playing);
+    } catch (e) {}
+  }
+  document.addEventListener("play", function () { pushState(true); }, true);
+  document.addEventListener("pause", function () { pushState(false); }, true);
+  setInterval(function () {
+    var audios = Array.from(document.querySelectorAll("audio"));
+    var active = audios.find(function (a) { return !a.paused; });
+    if (active) pushState(true);
+  }, 2000);
+})();
