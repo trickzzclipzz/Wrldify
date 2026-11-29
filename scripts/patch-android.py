@@ -29,7 +29,6 @@ public class MainActivity extends BridgeActivity {{
   private static final String CHANNEL_ID = "wrldify_playback";
   private String cachedUrl = "";
   private Bitmap cachedArt = null;
-  private Bitmap defaultLogo = null;
 
   @Override
   public void onStart() {{
@@ -49,11 +48,6 @@ public class MainActivity extends BridgeActivity {{
       NotificationManager nm = getSystemService(NotificationManager.class);
       if (nm != null) nm.createNotificationChannel(ch);
     }}
-    try {{
-      InputStream is = getAssets().open("public/wrldify-logo.jpg");
-      defaultLogo = BitmapFactory.decodeStream(is);
-    }} catch (Exception ignored) {{}}
-
     mediaSession = new MediaSession(this, "WrldifySession");
     mediaSession.setCallback(new MediaSession.Callback() {{
       @Override
@@ -88,62 +82,77 @@ public class MainActivity extends BridgeActivity {{
     }});
   }}
 
-  private Bitmap loadCover(String artUrl) {{
-    if (artUrl == null || artUrl.isEmpty()) {{
-      return cachedArt != null ? cachedArt : defaultLogo;
-    }}
-    if (artUrl.equals(cachedUrl) && cachedArt != null) return cachedArt;
+  private Bitmap scaleSafe(Bitmap raw) {{
+    if (raw == null) return null;
     try {{
-      Bitmap bmp = null;
-      if (artUrl.startsWith("data:image")) {{
+      return Bitmap.createScaledBitmap(raw, 192, 192, true);
+    }} catch (Exception e) {{
+      return null;
+    }}
+  }}
+
+  private Bitmap loadCover(String artUrl) {{
+    if (artUrl != null && !artUrl.isEmpty() && artUrl.equals(cachedUrl) && cachedArt != null) {{
+      return cachedArt;
+    }}
+    Bitmap bmp = null;
+    try {{
+      if (artUrl != null && artUrl.startsWith("data:image")) {{
         String raw = artUrl.substring(artUrl.indexOf(",") + 1);
         byte[] bytes = Base64.decode(raw, Base64.DEFAULT);
         bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.length);
-      }} else if (artUrl.contains("localhost/")) {{
+      }} else if (artUrl != null && artUrl.contains("localhost/")) {{
         String path = artUrl.substring(artUrl.indexOf("localhost/") + 10);
         if (path.contains("?")) path = path.substring(0, path.indexOf("?"));
         InputStream is = getAssets().open("public/" + path);
         bmp = BitmapFactory.decodeStream(is);
-      }} else if (artUrl.startsWith("/")) {{
+      }} else if (artUrl != null && artUrl.startsWith("/")) {{
         String path = artUrl.substring(1);
         if (path.contains("?")) path = path.substring(0, path.indexOf("?"));
         InputStream is = getAssets().open("public/" + path);
         bmp = BitmapFactory.decodeStream(is);
-      }} else if (artUrl.startsWith("http")) {{
+      }} else if (artUrl != null && artUrl.startsWith("http")) {{
         HttpURLConnection conn = (HttpURLConnection) new URL(artUrl).openConnection();
         conn.setRequestProperty("User-Agent", "Mozilla/5.0");
         conn.setInstanceFollowRedirects(true);
-        conn.setConnectTimeout(5000);
-        conn.setReadTimeout(5000);
+        conn.setConnectTimeout(4000);
+        conn.setReadTimeout(4000);
         conn.connect();
         InputStream is = conn.getInputStream();
         bmp = BitmapFactory.decodeStream(is);
       }}
-      if (bmp != null) {{
-        cachedUrl = artUrl;
-        cachedArt = bmp;
-        return bmp;
-      }}
     }} catch (Exception ignored) {{}}
-    return cachedArt != null ? cachedArt : defaultLogo;
+
+    if (bmp == null) {{
+      try {{
+        InputStream is = getAssets().open("public/wrldify-logo.jpg");
+        bmp = BitmapFactory.decodeStream(is);
+      }} catch (Exception ignored) {{}}
+    }}
+
+    Bitmap safe = scaleSafe(bmp);
+    if (safe != null && artUrl != null && !artUrl.isEmpty()) {{
+      cachedUrl = artUrl;
+      cachedArt = safe;
+    }}
+    return safe;
   }}
 
   public class MediaBridge {{
     @JavascriptInterface
     public void update(String title, String artist, String artUrl, boolean playing, long posMs, long durMs) {{
       new Thread(() -> {{
-        initMediaSession();
         Bitmap art = loadCover(artUrl);
         runOnUiThread(() -> {{
+          initMediaSession();
           MediaMetadata.Builder mb = new MediaMetadata.Builder()
             .putString(MediaMetadata.METADATA_KEY_TITLE, title)
             .putString(MediaMetadata.METADATA_KEY_ARTIST, artist)
             .putString(MediaMetadata.METADATA_KEY_ALBUM, "Wrldify");
           if (durMs > 0) mb.putLong(MediaMetadata.METADATA_KEY_DURATION, durMs);
           if (art != null) {{
-            mb.putBitmap(MediaMetadata.METADATA_KEY_ART, art);
             mb.putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART, art);
-            mb.putBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON, art);
+            mb.putBitmap(MediaMetadata.METADATA_KEY_ART, art);
           }}
           mediaSession.setMetadata(mb.build());
 
@@ -182,7 +191,7 @@ public class MainActivity extends BridgeActivity {{
 """
     with open(ma, "w", encoding="utf-8") as f:
         f.write(new_java)
-    print("Updated MainActivity.java with METADATA_KEY_ART + defaultLogo fallback:", ma)
+    print("Updated MainActivity.java with 192x192 safe bitmap scaling:", ma)
 
 for mf in glob.glob("artifacts/juice-wrld-vault/android/app/src/main/AndroidManifest.xml"):
     with open(mf, "r", encoding="utf-8") as f:
