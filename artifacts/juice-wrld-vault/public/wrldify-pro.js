@@ -457,7 +457,6 @@
       }
     }
 
-    // Smooth fade-in when overlapping from previous track
     if (state.crossfade && state.fadeInUntil > Date.now() && !state.sleepEnd) {
       var incoming = this;
       incoming.volume = 0.05;
@@ -485,8 +484,6 @@
       this.addEventListener("timeupdate", function () {
         if (this.duration > 15 && !this.paused) {
           var rem = this.duration - this.currentTime;
-
-          // Pre-buffer next song 15 seconds early so there is zero loading delay
           if (rem <= 15 && !this.__preloadedNext) {
             this.__preloadedNext = true;
             var cand = findNextTrackCandidate();
@@ -497,8 +494,6 @@
               } catch (e) {}
             }
           }
-
-          // Trigger dual-deck crossfade 3 seconds before end
           if (state.crossfade && !this.seeking && rem <= 3.0 && rem > 0.2 && !this.__crossfadeTriggered) {
             this.__crossfadeTriggered = true;
             startDualCrossfade(this);
@@ -552,17 +547,18 @@
   // ==========================================
   var canvasLayer = document.createElement("div");
   canvasLayer.id = "wrldify-canvas-layer";
-  canvasLayer.style.cssText = "position:absolute;inset:0;z-index:-1;overflow:hidden;pointer-events:none;";
+  canvasLayer.style.cssText = "position:fixed;inset:0;z-index:0;overflow:hidden;pointer-events:none;";
   canvasLayer.innerHTML =
-    '<img id="wcanvas-cover-img" src="/wrldify-logo.jpg" style="position:absolute;inset:-18%;width:136%;height:136%;object-fit:cover;filter:blur(46px) saturate(1.45) brightness(0.6);transform-origin:center;will-change:transform,filter;" />' +
+    '<img id="wcanvas-cover-img" src="/wrldify-logo.jpg" style="position:absolute;inset:-20%;width:140%;height:140%;object-fit:cover;filter:blur(42px) saturate(1.55) brightness(0.68);transform-origin:center;will-change:transform,filter;" />' +
     '<div id="wcanvas-dark-bg" style="display:none;position:absolute;inset:0;background:#07070a;">' +
-      '<div id="wcanvas-orb-1" style="position:absolute;top:-15%;left:-15%;width:95%;height:70%;border-radius:9999px;background:radial-gradient(circle, rgba(88,28,135,0.46) 0%, rgba(15,15,24,0) 70%);filter:blur(36px);will-change:transform,opacity;"></div>' +
-      '<div id="wcanvas-orb-2" style="position:absolute;bottom:-10%;right:-15%;width:95%;height:70%;border-radius:9999px;background:radial-gradient(circle, rgba(30,27,75,0.58) 0%, rgba(7,7,10,0) 70%);filter:blur(36px);will-change:transform,opacity;"></div>' +
+      '<div id="wcanvas-orb-1" style="position:absolute;top:-15%;left:-15%;width:95%;height:70%;border-radius:9999px;background:radial-gradient(circle, rgba(88,28,135,0.52) 0%, rgba(15,15,24,0) 70%);filter:blur(36px);will-change:transform,opacity;"></div>' +
+      '<div id="wcanvas-orb-2" style="position:absolute;bottom:-10%;right:-15%;width:95%;height:70%;border-radius:9999px;background:radial-gradient(circle, rgba(30,27,75,0.64) 0%, rgba(7,7,10,0) 70%);filter:blur(36px);will-change:transform,opacity;"></div>' +
     '</div>' +
-    '<div style="position:absolute;inset:0;background:linear-gradient(180deg, rgba(0,0,0,0.34) 0%, rgba(0,0,0,0.52) 55%, rgba(0,0,0,0.88) 100%);"></div>';
+    '<div style="position:absolute;inset:0;background:linear-gradient(180deg, rgba(0,0,0,0.28) 0%, rgba(0,0,0,0.48) 55%, rgba(0,0,0,0.88) 100%);"></div>';
 
   var lastCanvasArt = "";
   var smoothEnergy = 0;
+  var activeCanvasRoot = null;
 
   function findNowPlayingRoot() {
     var scrubber = document.querySelector("input[type='range']");
@@ -571,12 +567,21 @@
     while (el && el !== document.body) {
       var st = window.getComputedStyle(el);
       var r = el.getBoundingClientRect();
-      if ((st.position === "fixed" || st.position === "absolute") && r.height >= window.innerHeight * 0.85 && r.width >= window.innerWidth * 0.85) {
+      if ((st.position === "fixed" || st.position === "absolute") && r.height >= window.innerHeight * 0.8 && r.width >= window.innerWidth * 0.8) {
         return el;
       }
       el = el.parentElement;
     }
     return null;
+  }
+
+  function restoreCanvasRoot(root) {
+    if (!root) return;
+    if (root.__wCanvasStyled) {
+      root.style.background = root.__origBg || "";
+      root.style.backgroundColor = root.__origBgColor || "";
+      root.__wCanvasStyled = false;
+    }
   }
 
   function getLiveBeatEnergy() {
@@ -589,14 +594,14 @@
         var sum = 0;
         for (var i = 0; i < 6; i++) sum += beatBins[i];
         var avg = sum / (6 * 255);
-        if (avg > 0.01) return Math.pow(avg, 1.35);
+        if (avg > 0.01) return Math.pow(avg, 1.3);
       } catch (e) {}
     }
 
     var t = audio.currentTime * (audio.playbackRate || 1.0);
     var beatPhase = (t * 2.33) % 1;
-    var kick = Math.pow(Math.max(0, 1 - beatPhase * 2.4), 2.2);
-    var sway = 0.25 + 0.15 * Math.sin(t * 1.4);
+    var kick = Math.pow(Math.max(0, 1 - beatPhase * 2.4), 2.1);
+    var sway = 0.28 + 0.16 * Math.sin(t * 1.4);
     return Math.min(1, kick * 0.75 + sway);
   }
 
@@ -604,13 +609,39 @@
     var root = findNowPlayingRoot();
     if (!root || state.canvasMode === "off") {
       if (canvasLayer.parentElement) canvasLayer.remove();
+      if (activeCanvasRoot) {
+        restoreCanvasRoot(activeCanvasRoot);
+        activeCanvasRoot = null;
+      }
       requestAnimationFrame(tickCanvasAnimation);
       return;
     }
 
+    if (activeCanvasRoot && activeCanvasRoot !== root) {
+      restoreCanvasRoot(activeCanvasRoot);
+    }
+    activeCanvasRoot = root;
+
+    if (!root.__wCanvasStyled) {
+      root.__origBg = root.style.background;
+      root.__origBgColor = root.style.backgroundColor;
+      root.__wCanvasStyled = true;
+    }
+    root.style.setProperty("background", "#09090b", "important");
+    root.style.setProperty("background-color", "#09090b", "important");
+    root.style.isolation = "isolate";
+
     if (canvasLayer.parentElement !== root) {
       root.insertBefore(canvasLayer, root.firstChild);
     }
+
+    // Ensure all Now Playing UI children render cleanly above canvasLayer (z-index: 0)
+    Array.from(root.children).forEach(function (child) {
+      if (child === canvasLayer) return;
+      var cst = window.getComputedStyle(child);
+      if (cst.position === "static") child.style.position = "relative";
+      if (!child.style.zIndex || Number(child.style.zIndex) < 1) child.style.zIndex = "1";
+    });
 
     var coverImg = canvasLayer.querySelector("#wcanvas-cover-img");
     var darkBg = canvasLayer.querySelector("#wcanvas-dark-bg");
@@ -618,20 +649,20 @@
     smoothEnergy += (targetEnergy - smoothEnergy) * 0.18;
 
     var now = Date.now() * 0.001;
-    var driftX = Math.sin(now * 0.45) * 16;
-    var driftY = Math.cos(now * 0.35) * 14;
+    var driftX = Math.sin(now * 0.45) * 18;
+    var driftY = Math.cos(now * 0.35) * 15;
 
     if (state.canvasMode === "dark") {
       coverImg.style.display = "none";
       darkBg.style.display = "block";
       var orb1 = canvasLayer.querySelector("#wcanvas-orb-1");
       var orb2 = canvasLayer.querySelector("#wcanvas-orb-2");
-      var s1 = 1 + smoothEnergy * 0.22;
-      var s2 = 1 + smoothEnergy * 0.18;
+      var s1 = 1 + smoothEnergy * 0.24;
+      var s2 = 1 + smoothEnergy * 0.2;
       orb1.style.transform = "translate3d(" + driftX.toFixed(1) + "px," + driftY.toFixed(1) + "px,0) scale(" + s1.toFixed(3) + ")";
-      orb1.style.opacity = (0.55 + smoothEnergy * 0.45).toFixed(2);
+      orb1.style.opacity = (0.58 + smoothEnergy * 0.42).toFixed(2);
       orb2.style.transform = "translate3d(" + (-driftX).toFixed(1) + "px," + (-driftY).toFixed(1) + "px,0) scale(" + s2.toFixed(3) + ")";
-      orb2.style.opacity = (0.5 + smoothEnergy * 0.45).toFixed(2);
+      orb2.style.opacity = (0.52 + smoothEnergy * 0.45).toFixed(2);
     } else {
       darkBg.style.display = "none";
       coverImg.style.display = "block";
@@ -640,11 +671,11 @@
         lastCanvasArt = cur.art;
         coverImg.src = cur.art;
       }
-      var scale = 1.04 + smoothEnergy * 0.14;
-      var rot = Math.sin(now * 0.25) * 3.5;
-      var bright = 0.54 + smoothEnergy * 0.22;
+      var scale = 1.06 + smoothEnergy * 0.16;
+      var rot = Math.sin(now * 0.25) * 4.0;
+      var bright = 0.62 + smoothEnergy * 0.26;
       coverImg.style.transform = "translate3d(" + driftX.toFixed(1) + "px," + driftY.toFixed(1) + "px,0) scale(" + scale.toFixed(3) + ") rotate(" + rot.toFixed(2) + "deg)";
-      coverImg.style.filter = "blur(46px) saturate(1.45) brightness(" + bright.toFixed(2) + ")";
+      coverImg.style.filter = "blur(42px) saturate(1.55) brightness(" + bright.toFixed(2) + ")";
     }
 
     requestAnimationFrame(tickCanvasAnimation);
@@ -706,7 +737,38 @@
   }
 
   // ==========================================
-  // 6. CURRENT TRACK, ALBUM CONTEXT & BATCH DOWNLOADER
+  // 6. CAPTURE FLOATING GET APP & OPEN FROM LIBRARY
+  // ==========================================
+  var legacyGetAppTrigger = null;
+  function captureAndHideFloatingGetApp() {
+    Array.from(document.querySelectorAll("button, a")).forEach(function (el) {
+      if (el.id === "wrldify-lib-getapp-pill" || el.id === "ws-getapp") return;
+      var txt = (el.textContent || "").trim();
+      if (txt === "Get App") {
+        var r = el.getBoundingClientRect();
+        var st = window.getComputedStyle(el);
+        if (st.position === "fixed" || r.bottom > window.innerHeight - 160) {
+          legacyGetAppTrigger = el;
+          el.style.setProperty("display", "none", "important");
+        }
+      }
+    });
+  }
+
+  function triggerGetApp() {
+    if (legacyGetAppTrigger) {
+      legacyGetAppTrigger.style.display = "inline-flex";
+      legacyGetAppTrigger.click();
+      setTimeout(function () {
+        if (legacyGetAppTrigger) legacyGetAppTrigger.style.setProperty("display", "none", "important");
+      }, 60);
+      return;
+    }
+    window.open("https://github.com/trickzzclipzz/Wrldify/releases/latest", "_blank");
+  }
+
+  // ==========================================
+  // 7. CURRENT TRACK, ALBUM CONTEXT & BATCH DOWNLOADER
   // ==========================================
   function getCurrentTrack() {
     var title = "Unknown Track";
@@ -904,7 +966,7 @@
   }
 
   // ==========================================
-  // 7. SPOTIFY-NATIVE TRACK & SETTINGS SHEET (••• / ⚙)
+  // 8. SPOTIFY-NATIVE TRACK & SETTINGS SHEET (••• / ⚙)
   // ==========================================
   var sheet = document.createElement("div");
   sheet.id = "wrldify-track-sheet";
@@ -943,6 +1005,8 @@
       '<button id="ws-library-view" class="ws-row"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg><span style="flex:1;text-align:left;">Downloads, queue &amp; playlists</span></button>' +
 
       '<button id="ws-stats-view" class="ws-row"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg><span style="flex:1;text-align:left;">Listening stats</span></button>' +
+
+      '<button id="ws-getapp" class="ws-row"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg><span style="flex:1;text-align:left;">Get App</span></button>' +
     '</div>';
 
   var styleEl = document.createElement("style");
@@ -1042,6 +1106,11 @@
 
   sheet.onclick = function (e) { if (e.target === sheet) sheet.style.display = "none"; };
 
+  sheet.querySelector("#ws-getapp").onclick = function () {
+    sheet.style.display = "none";
+    triggerGetApp();
+  };
+
   sheet.querySelector("#ws-canvas").onclick = function () {
     var idx = (CANVAS_MODE_KEYS.indexOf(state.canvasMode) + 1) % CANVAS_MODE_KEYS.length;
     state.canvasMode = CANVAS_MODE_KEYS[idx];
@@ -1106,7 +1175,7 @@
   };
 
   // ==========================================
-  // 8. SPOTIFY-STYLE LYRIC CARD GENERATOR
+  // 9. SPOTIFY-STYLE LYRIC CARD GENERATOR
   // ==========================================
   var CARD_THEMES = [
     { name: "Carbon", bg1: "#18181b", bg2: "#09090b", text: "#ffffff", sub: "#a1a1aa" },
@@ -1206,7 +1275,7 @@
   };
 
   // ==========================================
-  // 9. DOWNLOADED, QUEUE & PLAYLISTS LIBRARY VIEW
+  // 10. DOWNLOADED, QUEUE & PLAYLISTS LIBRARY VIEW
   // ==========================================
   var libModal = document.createElement("div");
   libModal.style.cssText = "display:none;position:fixed;inset:0;z-index:1900000;background:#121212;color:#fff;flex-direction:column;padding:20px 18px 90px;overflow-y:auto;font-family:inherit;";
@@ -1405,7 +1474,7 @@
   };
 
   // ==========================================
-  // 10. LISTENING STATS & HISTORY VIEW
+  // 11. LISTENING STATS & HISTORY VIEW
   // ==========================================
   var statsModal = document.createElement("div");
   statsModal.style.cssText = "display:none;position:fixed;inset:0;z-index:1900000;background:#121212;color:#fff;flex-direction:column;padding:20px 18px 90px;overflow-y:auto;font-family:inherit;";
@@ -1473,9 +1542,10 @@
   statsModal.querySelector("#wstats-back").onclick = function () { statsModal.style.display = "none"; };
 
   // ==========================================
-  // 11. INJECT ALBUM DOWNLOAD ICON, INLINE ••• & LIBRARY PILLS
+  // 12. INJECT ALBUM DOWNLOAD ICON, INLINE ••• & LIBRARY PILLS
   // ==========================================
   setInterval(function () {
+    captureAndHideFloatingGetApp();
     injectSearchChips();
 
     var albumCtx = findAlbumContext();
@@ -1514,6 +1584,7 @@
               titleEl.style.display = "flex";
               titleEl.style.alignItems = "center";
               titleEl.style.justifyContent = "space-between";
+              titleEl.style.width = "100%";
               titleEl.style.gap = "8px";
               var dots = document.createElement("button");
               dots.id = "wrldify-np-dots";
@@ -1538,9 +1609,9 @@
       return (h.textContent || "").trim().indexOf("Your Library") === 0 && h.getBoundingClientRect().width > 0;
     });
     if (libHeader && !document.getElementById("wrldify-lib-controls")) {
-      var wrap = document.createElement("span");
+      var wrap = document.createElement("div");
       wrap.id = "wrldify-lib-controls";
-      wrap.style.cssText = "display:inline-flex;align-items:center;gap:6px;margin-left:10px;vertical-align:middle;";
+      wrap.style.cssText = "display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin-top:10px;";
 
       var pill = document.createElement("button");
       pill.id = "wrldify-lib-dl-pill";
@@ -1554,6 +1625,12 @@
       statsPill.style.cssText = "background:rgba(255,255,255,0.08);border:none;color:#fff;font-size:12px;font-weight:500;padding:6px 12px;border-radius:9999px;cursor:pointer;font-family:inherit;";
       statsPill.onclick = openStatsView;
 
+      var getAppPill = document.createElement("button");
+      getAppPill.id = "wrldify-lib-getapp-pill";
+      getAppPill.textContent = "Get App";
+      getAppPill.style.cssText = "background:rgba(255,255,255,0.08);border:none;color:#fff;font-size:12px;font-weight:500;padding:6px 12px;border-radius:9999px;cursor:pointer;font-family:inherit;";
+      getAppPill.onclick = triggerGetApp;
+
       var gear = document.createElement("button");
       gear.id = "wrldify-lib-settings-btn";
       gear.title = "Settings";
@@ -1563,8 +1640,9 @@
 
       wrap.appendChild(pill);
       wrap.appendChild(statsPill);
+      wrap.appendChild(getAppPill);
       wrap.appendChild(gear);
-      libHeader.appendChild(wrap);
+      libHeader.insertAdjacentElement("afterend", wrap);
     }
   }, 600);
 })();
