@@ -114,7 +114,7 @@ var lh=$$("h1,h2,p").find(function(h){var t=(h.textContent||"").trim().toLowerCa
 /*WRLDIFY_WP_START*/
 (function(){
   if(window.__wWpInit)return;window.__wWpInit=true;
-  var D=document,W=window,KEY='wrldify_wp_v4',wpUrl='',modalOpen=false;
+  var D=document,W=window,KEY='wrldify_wp_v4',wpUrl='',wpIsVid=false,modalOpen=false;
   var cfg={on:true,blur:4,dim:38};
   try{
     var old=JSON.parse(localStorage.getItem(KEY)||localStorage.getItem('wrldify_wp_v3')||'{}');
@@ -124,6 +124,13 @@ var lh=$$("h1,h2,p").find(function(h){var t=(h.textContent||"").trim().toLowerCa
     if(typeof old.dim==='number')cfg.dim=old.dim;
   }catch(e){}
   function saveCfg(){try{localStorage.setItem(KEY,JSON.stringify(cfg))}catch(e){}}
+
+  function detectVideo(blob){
+    if(!blob)return false;
+    if(blob.type&&blob.type.indexOf('video/')===0)return true;
+    if(blob.name&&/\.(mp4|webm|mov|m4v|ogv)$/i.test(blob.name))return true;
+    return false;
+  }
 
   function openDB(cb){
     var r=indexedDB.open('wrldify_wp_db',1);
@@ -136,6 +143,7 @@ var lh=$$("h1,h2,p").find(function(h){var t=(h.textContent||"").trim().toLowerCa
       tx.onsuccess=function(){
         if(tx.result){
           if(wpUrl)URL.revokeObjectURL(wpUrl);
+          wpIsVid=detectVideo(tx.result);
           wpUrl=URL.createObjectURL(tx.result);
           applyAll();
           renderModal();
@@ -149,6 +157,7 @@ var lh=$$("h1,h2,p").find(function(h){var t=(h.textContent||"").trim().toLowerCa
       tx.objectStore('wp').put(file,'bg');
       tx.oncomplete=function(){
         if(wpUrl)URL.revokeObjectURL(wpUrl);
+        wpIsVid=detectVideo(file);
         wpUrl=URL.createObjectURL(file);
         cfg.on=true;
         saveCfg();applyAll();renderModal();
@@ -161,7 +170,7 @@ var lh=$$("h1,h2,p").find(function(h){var t=(h.textContent||"").trim().toLowerCa
       tx.objectStore('wp').delete('bg');
       tx.oncomplete=function(){
         if(wpUrl)URL.revokeObjectURL(wpUrl);
-        wpUrl='';applyAll();renderModal();
+        wpUrl='';wpIsVid=false;applyAll();renderModal();
       };
     });
   }
@@ -170,7 +179,7 @@ var lh=$$("h1,h2,p").find(function(h){var t=(h.textContent||"").trim().toLowerCa
   st.textContent=[
     ':root{--w-wp-blur:4px;--w-wp-dim:0.38}',
     '#w-wp-g{position:fixed;inset:0;z-index:0;pointer-events:none;overflow:hidden;display:none}',
-    '#w-wp-g img{width:100%;height:100%;object-fit:cover;transform:scale(1.08);filter:blur(var(--w-wp-blur))}',
+    '#w-wp-g img,#w-wp-g video{width:100%;height:100%;object-fit:cover;transform:scale(1.08);filter:blur(var(--w-wp-blur))}',
     '#w-wp-g i{position:absolute;inset:0;background:rgba(9,9,11,var(--w-wp-dim));display:block}',
     'html.w-wp-full body{background:#09090b!important}',
     'html.w-wp-full #root,html.w-wp-full #root>div:not([data-w-np="1"]),html.w-wp-full #root main,html.w-wp-full [data-w-base="1"]{background:transparent!important;background-color:transparent!important;background-image:none!important}',
@@ -197,11 +206,31 @@ var lh=$$("h1,h2,p").find(function(h){var t=(h.textContent||"").trim().toLowerCa
 
   var gWrap=D.createElement('div');
   gWrap.id='w-wp-g';
-  gWrap.innerHTML='<img alt=""><i></i>';
+  gWrap.innerHTML='<img alt=""><video muted loop playsinline autoplay preload="auto"></video><i></i>';
   D.body.insertBefore(gWrap,D.body.firstChild);
+  var gi=gWrap.querySelector('img');
+  var gv=gWrap.querySelector('video');
+  gv.muted=true;
+  gv.defaultMuted=true;
+  gv.loop=true;
+  gv.playsInline=true;
+  gv.disableRemotePlayback=true;
+
+  D.addEventListener('visibilitychange',function(){
+    if(!D.hidden&&wpUrl&&cfg.on&&wpIsVid&&gv.paused){
+      gv.play().catch(function(){});
+    }
+  });
+  D.addEventListener('touchstart',function(){
+    if(wpUrl&&cfg.on&&wpIsVid&&gv.paused){
+      gv.play().catch(function(){});
+    }
+  },{passive:true});
 
   var fInp=D.createElement('input');
-  fInp.type='file';fInp.accept='image/*';fInp.style.display='none';
+  fInp.type='file';
+  fInp.accept='image/*,video/*,.mp4,.webm,.mov,.m4v';
+  fInp.style.display='none';
   fInp.onchange=function(){if(fInp.files&&fInp.files[0])saveBlob(fInp.files[0]);fInp.value=''};
   D.body.appendChild(fInp);
 
@@ -236,7 +265,7 @@ var lh=$$("h1,h2,p").find(function(h){var t=(h.textContent||"").trim().toLowerCa
     card.innerHTML=[
       '<div class="w-wph"><h4>Main Wallpaper</h4><button type="button" class="w-wpdone" data-act="close">Done</button></div>',
       '<div class="w-wpr">',
-        '<button type="button" class="w-wpb" data-act="pick">'+(wpUrl?'Change Photo / GIF':'Choose Photo / GIF')+'</button>',
+        '<button type="button" class="w-wpb" data-act="pick">'+(wpUrl?'Change Photo / GIF / Video':'Choose Photo / GIF / Video')+'</button>',
         (wpUrl?'<button type="button" class="w-wpb" data-act="clear">Remove</button>':''),
       '</div>',
       '<div class="w-wpr">',
@@ -428,9 +457,24 @@ var lh=$$("h1,h2,p").find(function(h){var t=(h.textContent||"").trim().toLowerCa
     D.documentElement.classList.toggle('w-wp-full',active);
     if(active){
       gWrap.style.display='block';
-      var gi=gWrap.querySelector('img');
-      if(gi.src!==wpUrl)gi.src=wpUrl;
+      if(wpIsVid){
+        gi.style.display='none';
+        if(gi.src)gi.removeAttribute('src');
+        gv.style.display='block';
+        if(gv.src!==wpUrl){
+          gv.src=wpUrl;
+          gv.load();
+        }
+        if(gv.paused)gv.play().catch(function(){});
+      }else{
+        gv.pause();
+        gv.style.display='none';
+        if(gv.src)gv.removeAttribute('src');
+        gi.style.display='block';
+        if(gi.src!==wpUrl)gi.src=wpUrl;
+      }
     }else{
+      gv.pause();
       gWrap.style.display='none';
     }
     keepBottomNav();
