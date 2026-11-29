@@ -1,0 +1,29 @@
+import { cn } from "@/lib/utils";
+
+/** Vault mark: a violet-to-pink disc with "999". */
+export function VaultMark({ className }: { className?: string }) {
+  return (
+    <span
+      aria-hidden
+      className={cn(
+        "grid size-8 shrink-0 place-items-center rounded-full bg-[conic-gradient(from_200deg,#a970ff,#ff4fa3,#4fd1ff,#a970ff)] p-[2px]",
+        className,
+      )}
+    >
+      <span className="grid size-full place-items-center rounded-full bg-black font-display text-[0.6em] font-black leading-none tracking-tighter text-white">
+        999
+      </span>
+    </span>
+  );
+}
+
+export function VaultWordmark({ className }: { className?: string }) {
+  return (
+    <span className={cn("flex items-center gap-2", className)}>
+      <VaultMark className="text-[15px]" />
+      <span className="font-display text-lg font-extrabold tracking-tight">
+        Juice WRLD <span className="text-primary">Vault</span>
+      </span>
+    </span>
+  );
+}

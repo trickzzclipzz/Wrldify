@@ -1,0 +1,28 @@
+kind = "web"
+previewPath = "/"
+title = "Wrldify"
+description = "Explore Juice WRLD's albums, eras, unreleased tracks, and lyrics, then save your music library and listening preferences to a personal Wrldify account."
+version = "1.0.0"
+id = "artifacts/juice-wrld-vault"
+router = "path"
+
+[[services]]
+name = "web"
+paths = [ "/" ]
+localPort = 25707
+
+[services.development]
+run = "pnpm --filter @workspace/juice-wrld-vault run dev"
+
+[services.production]
+build = [ "pnpm", "--filter", "@workspace/juice-wrld-vault", "run", "build" ]
+serve = "static"
+publicDir = "artifacts/juice-wrld-vault/dist/public"
+
+[[services.production.rewrites]]
+from = "/*"
+to = "/index.html"
+
+[services.env]
+PORT = "25707"
+BASE_PATH = "/"

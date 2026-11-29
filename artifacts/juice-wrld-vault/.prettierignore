@@ -1,0 +1,7 @@
+.agents/skills/
+.netlify/
+.tanstack/
+dist/
+node_modules/
+src/routeTree.gen.ts
+pnpm-lock.yaml

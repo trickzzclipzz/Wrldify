@@ -1,0 +1,8 @@
+{
+  "appId": "com.wrldify.app",
+  "appName": "Wrldify",
+  "webDir": "dist/public",
+  "server": {
+    "androidScheme": "https"
+  }
+}
