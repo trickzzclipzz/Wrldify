@@ -196,15 +196,20 @@ var lh=$$("h1,h2,p").find(function(h){var t=(h.textContent||"").trim().toLowerCa
     for(var i=0;i<nodes.length;i++){
       var el=nodes[i];
       if(el.children.length)continue;
+      if(!/^PLAYING FROM/i.test((el.textContent||'').trim()))continue;
       var r=el.getBoundingClientRect();
-      if(r.width>0&&r.top<W.innerHeight*0.45&&/^PLAYING FROM/i.test((el.textContent||'').trim())){
-        var p=el.parentElement;
-        while(p&&p!==D.body&&p.id!=='root'){
-          var pr=p.getBoundingClientRect();
-          if(pr.width>=W.innerWidth*0.9&&pr.height>=W.innerHeight*0.7)return p;
-          p=p.parentElement;
+      if(r.width<=0||r.height<=0||r.top>=W.innerHeight*0.8)continue;
+      var p=el.parentElement,best=null;
+      while(p&&p!==D.body&&p.id!=='root'){
+        var pr=p.getBoundingClientRect();
+        if(pr.width>=W.innerWidth*0.9&&pr.height>=W.innerHeight*0.65){
+          best=p;
+          var pos=W.getComputedStyle(p).position;
+          if(pos==='fixed'||pos==='absolute')break;
         }
+        p=p.parentElement;
       }
+      if(best)return best;
     }
     return null;
   }
@@ -245,6 +250,15 @@ var lh=$$("h1,h2,p").find(function(h){var t=(h.textContent||"").trim().toLowerCa
   function syncNp(){
     var np=findNp();
     if(!np)return;
+    np.style.setProperty('position','fixed','important');
+    np.style.setProperty('top','0','important');
+    np.style.setProperty('left','0','important');
+    np.style.setProperty('right','0','important');
+    np.style.setProperty('bottom','0','important');
+    np.style.setProperty('width','100%','important');
+    np.style.setProperty('height','100%','important');
+    np.style.setProperty('margin','0','important');
+    np.style.setProperty('transform','none','important');
     np.style.setProperty('z-index','950','important');
     var old=np.querySelector('#w-wp-np');
     var active=!!(wpUrl&&cfg.scope!=='off');
