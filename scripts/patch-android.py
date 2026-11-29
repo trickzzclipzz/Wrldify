@@ -11,6 +11,7 @@ import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.content.Intent;
+import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.media.MediaMetadata;
 import android.media.session.MediaSession;
@@ -18,10 +19,15 @@ import android.media.session.PlaybackState;
 import android.os.Build;
 import android.webkit.JavascriptInterface;
 import com.getcapacitor.BridgeActivity;
+import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
 
 public class MainActivity extends BridgeActivity {{
   private MediaSession mediaSession;
   private static final String CHANNEL_ID = "wrldify_playback";
+  private String cachedArtUrl = "";
+  private Bitmap cachedArt = null;
 
   @Override
   public void onStart() {{
@@ -53,11 +59,11 @@ public class MainActivity extends BridgeActivity {{
       }}
       @Override
       public void onSkipToNext() {{
-        runJs("window.dispatchEvent(new CustomEvent('wrldify-next'))");
+        runJs("window.__wrldifyNav && window.__wrldifyNav('next')");
       }}
       @Override
       public void onSkipToPrevious() {{
-        runJs("window.dispatchEvent(new CustomEvent('wrldify-prev'))");
+        runJs("window.__wrldifyNav && window.__wrldifyNav('prev')");
       }}
     }});
     mediaSession.setActive(true);
@@ -71,45 +77,73 @@ public class MainActivity extends BridgeActivity {{
     }});
   }}
 
+  private Bitmap fetchBitmap(String artUrl) {{
+    if (artUrl == null || artUrl.isEmpty()) return null;
+    if (artUrl.equals(cachedArtUrl) && cachedArt != null) return cachedArt;
+    try {{
+      HttpURLConnection conn = (HttpURLConnection) new URL(artUrl).openConnection();
+      conn.setConnectTimeout(4000);
+      conn.setReadTimeout(4000);
+      conn.connect();
+      InputStream is = conn.getInputStream();
+      Bitmap bmp = BitmapFactory.decodeStream(is);
+      if (bmp != null) {{
+        cachedArtUrl = artUrl;
+        cachedArt = bmp;
+      }}
+      return bmp;
+    }} catch (Exception e) {{
+      return cachedArt;
+    }}
+  }}
+
   public class MediaBridge {{
     @JavascriptInterface
-    public void update(String title, String artist, boolean playing) {{
-      runOnUiThread(() -> {{
-        initMediaSession();
-        mediaSession.setMetadata(new MediaMetadata.Builder()
-          .putString(MediaMetadata.METADATA_KEY_TITLE, title)
-          .putString(MediaMetadata.METADATA_KEY_ARTIST, artist)
-          .putString(MediaMetadata.METADATA_KEY_ALBUM, "Wrldify")
-          .build());
-        int state = playing ? PlaybackState.STATE_PLAYING : PlaybackState.STATE_PAUSED;
-        long actions = PlaybackState.ACTION_PLAY | PlaybackState.ACTION_PAUSE | PlaybackState.ACTION_PLAY_PAUSE | PlaybackState.ACTION_SKIP_TO_NEXT | PlaybackState.ACTION_SKIP_TO_PREVIOUS;
-        mediaSession.setPlaybackState(new PlaybackState.Builder()
-          .setActions(actions)
-          .setState(state, PlaybackState.PLAYBACK_POSITION_UNKNOWN, 1.0f)
-          .build());
-        Notification.Builder nb = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
-          ? new Notification.Builder(MainActivity.this, CHANNEL_ID)
-          : new Notification.Builder(MainActivity.this);
-        Intent launch = getPackageManager().getLaunchIntentForPackage(getPackageName());
-        PendingIntent pi = PendingIntent.getActivity(MainActivity.this, 0, launch, PendingIntent.FLAG_IMMUTABLE);
-        Notification notif = nb
-          .setContentTitle(title)
-          .setContentText(artist)
-          .setSmallIcon(android.R.drawable.ic_media_play)
-          .setContentIntent(pi)
-          .setOngoing(playing)
-          .setStyle(new Notification.MediaStyle().setMediaSession(mediaSession.getSessionToken()))
-          .build();
-        NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
-        if (nm != null) nm.notify(999, notif);
-      }});
+    public void update(String title, String artist, String artUrl, boolean playing) {{
+      new Thread(() -> {{
+        Bitmap art = fetchBitmap(artUrl);
+        runOnUiThread(() -> {{
+          initMediaSession();
+          MediaMetadata.Builder mb = new MediaMetadata.Builder()
+            .putString(MediaMetadata.METADATA_KEY_TITLE, title)
+            .putString(MediaMetadata.METADATA_KEY_ARTIST, artist)
+            .putString(MediaMetadata.METADATA_KEY_ALBUM, "Wrldify");
+          if (art != null) {{
+            mb.putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART, art);
+          }}
+          mediaSession.setMetadata(mb.build());
+
+          int state = playing ? PlaybackState.STATE_PLAYING : PlaybackState.STATE_PAUSED;
+          long actions = PlaybackState.ACTION_PLAY | PlaybackState.ACTION_PAUSE | PlaybackState.ACTION_PLAY_PAUSE | PlaybackState.ACTION_SKIP_TO_NEXT | PlaybackState.ACTION_SKIP_TO_PREVIOUS;
+          mediaSession.setPlaybackState(new PlaybackState.Builder()
+            .setActions(actions)
+            .setState(state, PlaybackState.PLAYBACK_POSITION_UNKNOWN, 1.0f)
+            .build());
+
+          Notification.Builder nb = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+            ? new Notification.Builder(MainActivity.this, CHANNEL_ID)
+            : new Notification.Builder(MainActivity.this);
+          Intent launch = getPackageManager().getLaunchIntentForPackage(getPackageName());
+          PendingIntent pi = PendingIntent.getActivity(MainActivity.this, 0, launch, PendingIntent.FLAG_IMMUTABLE);
+          nb.setContentTitle(title)
+            .setContentText(artist)
+            .setSmallIcon(android.R.drawable.ic_media_play)
+            .setContentIntent(pi)
+            .setOngoing(playing)
+            .setStyle(new Notification.MediaStyle().setMediaSession(mediaSession.getSessionToken()));
+          if (art != null) nb.setLargeIcon(art);
+
+          NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
+          if (nm != null) nm.notify(999, nb.build());
+        }});
+      }}).start();
     }}
   }}
 }}
 """
     with open(ma, "w", encoding="utf-8") as f:
         f.write(new_java)
-    print("Wrote native Android MediaSession bridge to:", ma)
+    print("Updated MainActivity.java with album art support:", ma)
 
 for mf in glob.glob("artifacts/juice-wrld-vault/android/app/src/main/AndroidManifest.xml"):
     with open(mf, "r", encoding="utf-8") as f:
@@ -118,4 +152,3 @@ for mf in glob.glob("artifacts/juice-wrld-vault/android/app/src/main/AndroidMani
         m = m.replace("<application", '    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />\n    <application', 1)
         with open(mf, "w", encoding="utf-8") as f:
             f.write(m)
-        print("Added POST_NOTIFICATIONS to:", mf)

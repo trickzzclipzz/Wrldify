@@ -51,27 +51,72 @@
 
 
 (function () {
+
+
+(function () {
   if (window.__nativeMediaWired) return;
   window.__nativeMediaWired = true;
+
+  function getTrackInfo() {
+    var title = "";
+    var artist = "Juice WRLD";
+    var artUrl = "";
+
+    // Find the "Juice WRLD" artist label in the player and read its previous sibling (the exact song title!)
+    var nodes = Array.from(document.querySelectorAll("p, span, h1, h2, h3, div"));
+    for (var i = nodes.length - 1; i >= 0; i--) {
+      var el = nodes[i];
+      if (el.children.length === 0 && (el.textContent || "").trim() === "Juice WRLD") {
+        var prev = el.previousElementSibling;
+        if (prev && (prev.textContent || "").trim().length > 1) {
+          title = (prev.textContent || "").trim();
+          break;
+        }
+      }
+    }
+
+    // Grab the largest visible cover image on screen (the album artwork)
+    var imgs = Array.from(document.querySelectorAll("img"));
+    var bestArea = 0;
+    imgs.forEach(function (img) {
+      var rect = img.getBoundingClientRect();
+      var area = rect.width * rect.height;
+      if (area > bestArea && img.src && img.src.indexOf("wrldify-logo") === -1) {
+        bestArea = area;
+        artUrl = img.src;
+      }
+    });
+
+    if (!title) title = "Wrldify";
+    return { title: title, artist: artist, artUrl: artUrl };
+  }
+
   function pushState(playing) {
     try {
       if (!window.AndroidMedia) return;
-      var texts = Array.from(document.querySelectorAll("h1, h2, p, span"))
-        .map(function (el) { return (el.textContent || "").trim(); })
-        .filter(function (t) {
-          return t.length > 1 && t.length < 60 &&
-            t !== "Wrldify" && t !== "PLAYING FROM PLAYLIST" &&
-            t !== "Popular" && t !== "Juice WRLD" && t !== "Lyrics" && t !== "Queue";
-        });
-      var title = texts[0] || "Wrldify Track";
-      window.AndroidMedia.update(title, "Juice WRLD", !!playing);
+      var info = getTrackInfo();
+      window.AndroidMedia.update(info.title, info.artist, info.artUrl, !!playing);
     } catch (e) {}
   }
+
+  window.__wrldifyNav = function (dir) {
+    var btns = Array.from(document.querySelectorAll("button"));
+    // Look for skip buttons next to the center play/pause circle
+    var bigBtn = btns.find(function (b) {
+      var r = b.getBoundingClientRect();
+      return r.width >= 52 && r.height >= 52 && r.top > 300;
+    });
+    if (bigBtn) {
+      var target = dir === "next" ? bigBtn.nextElementSibling : bigBtn.previousElementSibling;
+      if (target && target.tagName === "BUTTON") target.click();
+    }
+  };
+
   document.addEventListener("play", function () { pushState(true); }, true);
   document.addEventListener("pause", function () { pushState(false); }, true);
   setInterval(function () {
     var audios = Array.from(document.querySelectorAll("audio"));
     var active = audios.find(function (a) { return !a.paused; });
     if (active) pushState(true);
-  }, 2000);
+  }, 1500);
 })();
