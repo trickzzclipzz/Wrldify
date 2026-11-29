@@ -544,8 +544,11 @@
 
   async function openTrackSheet() {
     var cur = getCurrentTrack();
-    sheet.querySelector("#ws-title").textContent = cur.title;
+    var hasTrack = cur.title && cur.title !== "Unknown Track";
+    sheet.querySelector("#ws-title").textContent = hasTrack ? cur.title : "Playback & Offline Settings";
     sheet.querySelector("#ws-art").src = cur.art;
+    sheet.querySelector("#ws-download").style.display = hasTrack ? "flex" : "none";
+    sheet.querySelector("#ws-playlist").style.display = hasTrack ? "flex" : "none";
 
     var saved = await getOfflineTracks();
     var isSaved = saved.some(function (s) { return s.title === cur.title; });
@@ -858,48 +861,65 @@
       existingAlbBtn.remove();
     }
 
-    // B) Now Playing top-right ••• button
-    var btns = Array.from(document.querySelectorAll("button"));
-    var bigPlay = btns.find(function (b) {
-      var r = b.getBoundingClientRect();
-      return r.width >= 48 && r.height >= 48 && Math.abs(r.width - r.height) < 10 && r.top > 250;
-    });
-
-    if (bigPlay) {
-      var topRightBtn = btns.find(function (b) {
-        var r = b.getBoundingClientRect();
-        return r.top >= 0 && r.top < 85 && r.right > window.innerWidth - 80 && r.width > 20;
-      });
-      if (topRightBtn && !topRightBtn.__wrldifyBound) {
-        topRightBtn.__wrldifyBound = true;
-        topRightBtn.addEventListener("click", function (e) {
-          e.stopPropagation();
-          openTrackSheet();
-        }, true);
-      } else if (!topRightBtn && !document.getElementById("wrldify-np-dots")) {
-        var dots = document.createElement("button");
-        dots.id = "wrldify-np-dots";
-        dots.innerHTML = '<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>';
-        dots.style.cssText = "position:fixed;top:18px;right:16px;z-index:999990;width:36px;height:36px;background:transparent;border:none;color:#ffffff;display:flex;align-items:center;justify-content:center;cursor:pointer;";
-        dots.onclick = openTrackSheet;
-        document.body.appendChild(dots);
+    // B) Inline ••• next to song title in full Now Playing view (never touches top navbar)
+    var hasScrubber = !!document.querySelector("input[type='range']");
+    var existingDots = document.getElementById("wrldify-np-dots");
+    if (hasScrubber) {
+      if (!existingDots) {
+        var nodes = Array.from(document.querySelectorAll("p, span, h1, h2, h3, div"));
+        for (var k = nodes.length - 1; k >= 0; k--) {
+          var artistEl = nodes[k];
+          if (artistEl.children.length === 0 && (artistEl.textContent || "").trim() === "Juice WRLD" && artistEl.getBoundingClientRect().top > 180) {
+            var titleEl = artistEl.previousElementSibling;
+            if (titleEl && (titleEl.textContent || "").trim().length > 1) {
+              titleEl.style.display = "flex";
+              titleEl.style.alignItems = "center";
+              titleEl.style.justifyContent = "space-between";
+              titleEl.style.gap = "8px";
+              var dots = document.createElement("button");
+              dots.id = "wrldify-np-dots";
+              dots.title = "Track & audio options";
+              dots.innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>';
+              dots.style.cssText = "background:transparent;border:none;color:rgba(255,255,255,0.8);padding:4px 6px;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;flex-shrink:0;";
+              dots.onclick = function (e) {
+                e.stopPropagation();
+                openTrackSheet();
+              };
+              titleEl.appendChild(dots);
+              break;
+            }
+          }
+        }
       }
-    } else {
-      var existingDots = document.getElementById("wrldify-np-dots");
-      if (existingDots) existingDots.remove();
+    } else if (existingDots) {
+      existingDots.remove();
     }
 
-    // C) "Downloaded" pill in Your Library
+    // C) "Downloaded" + Settings gear button in Your Library
     var libHeader = Array.from(document.querySelectorAll("h1, h2")).find(function (h) {
-      return (h.textContent || "").trim() === "Your Library" && h.getBoundingClientRect().width > 0;
+      return (h.textContent || "").trim().indexOf("Your Library") === 0 && h.getBoundingClientRect().width > 0;
     });
-    if (libHeader && !document.getElementById("wrldify-lib-dl-pill")) {
+    if (libHeader && !document.getElementById("wrldify-lib-controls")) {
+      var wrap = document.createElement("span");
+      wrap.id = "wrldify-lib-controls";
+      wrap.style.cssText = "display:inline-flex;align-items:center;gap:8px;margin-left:12px;vertical-align:middle;";
+
       var pill = document.createElement("button");
       pill.id = "wrldify-lib-dl-pill";
       pill.textContent = "Downloaded";
-      pill.style.cssText = "margin-left:12px;background:rgba(255,255,255,0.08);border:none;color:#fff;font-size:12px;font-weight:500;padding:6px 14px;border-radius:9999px;cursor:pointer;vertical-align:middle;font-family:inherit;";
+      pill.style.cssText = "background:rgba(255,255,255,0.08);border:none;color:#fff;font-size:12px;font-weight:500;padding:6px 14px;border-radius:9999px;cursor:pointer;font-family:inherit;";
       pill.onclick = openLibraryView;
-      libHeader.appendChild(pill);
+
+      var gear = document.createElement("button");
+      gear.id = "wrldify-lib-settings-btn";
+      gear.title = "Settings";
+      gear.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>';
+      gear.style.cssText = "background:rgba(255,255,255,0.08);border:none;color:#fff;width:30px;height:30px;border-radius:9999px;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;";
+      gear.onclick = openTrackSheet;
+
+      wrap.appendChild(pill);
+      wrap.appendChild(gear);
+      libHeader.appendChild(wrap);
     }
   }, 600);
 })();
