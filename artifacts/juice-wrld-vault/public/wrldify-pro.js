@@ -277,7 +277,7 @@
         navigator.mediaSession.metadata = new MediaMetadata({
           title: cur.title,
           artist: "Juice WRLD",
-          album: "Wrldify • 999 Vault",
+          album: "Wrldify",
           artwork: [
             { src: absArt, sizes: "192x192", type: "image/jpeg" },
             { src: absArt, sizes: "512x512", type: "image/jpeg" }
@@ -307,7 +307,6 @@
     }
   } catch (e) {}
 
-  // Real-time beat analyzer (safe captureStream with rhythmic fallback so audio never mutes)
   var beatAnalyser = null;
   var beatBins = null;
   function attachBeatAnalyser(audio) {
@@ -457,7 +456,6 @@
       } catch (e) {}
     }
 
-    // Smooth 140 BPM melodic trap pulse synced to audio clock when captureStream isn't available
     var t = audio.currentTime * (audio.playbackRate || 1.0);
     var beatPhase = (t * 2.33) % 1;
     var kick = Math.pow(Math.max(0, 1 - beatPhase * 2.4), 2.2);
@@ -516,34 +514,6 @@
   }
   requestAnimationFrame(tickCanvasAnimation);
 
-  // ==========================================
-  // 5. MINI-PLAYER HORIZONTAL SWIPE GESTURES
-  // ==========================================
-  var touchStartX = 0;
-  var touchStartY = 0;
-  document.addEventListener("touchstart", function (e) {
-    if (!e.touches || !e.touches[0]) return;
-    touchStartX = e.touches[0].clientX;
-    touchStartY = e.touches[0].clientY;
-  }, { passive: true });
-
-  document.addEventListener("touchend", function (e) {
-    if (!e.changedTouches || !e.changedTouches[0]) return;
-    var dx = e.changedTouches[0].clientX - touchStartX;
-    var dy = e.changedTouches[0].clientY - touchStartY;
-    var inMiniZone = touchStartY > window.innerHeight - 145 && touchStartY < window.innerHeight - 48;
-    var isFullPlayer = !!document.querySelector("input[type='range']");
-    if (inMiniZone && !isFullPlayer && Math.abs(dx) > 55 && Math.abs(dx) > Math.abs(dy) * 1.5) {
-      if (dx < 0) {
-        triggerTransport("next");
-        showToast("Next track");
-      } else {
-        triggerTransport("prev");
-        showToast("Previous track");
-      }
-    }
-  }, { passive: true });
-
   function autoScrollLyrics(cur, dur) {
     if (!dur || dur <= 0) return;
     var pct = cur / dur;
@@ -562,7 +532,7 @@
   }
 
   // ==========================================
-  // 6. SMART SEARCH FILTER CHIPS
+  // 5. SMART SEARCH FILTER CHIPS
   // ==========================================
   var SMART_FILTERS = [
     { label: "GB&GR", query: "Goodbye" },
@@ -599,7 +569,7 @@
   }
 
   // ==========================================
-  // 7. CURRENT TRACK, ALBUM CONTEXT & BATCH DOWNLOADER
+  // 6. CURRENT TRACK, ALBUM CONTEXT & BATCH DOWNLOADER
   // ==========================================
   function getCurrentTrack() {
     var title = "Unknown Track";
@@ -797,7 +767,7 @@
   }
 
   // ==========================================
-  // 8. SPOTIFY-NATIVE TRACK & SETTINGS SHEET (••• / ⚙)
+  // 7. SPOTIFY-NATIVE TRACK & SETTINGS SHEET (••• / ⚙)
   // ==========================================
   var sheet = document.createElement("div");
   sheet.id = "wrldify-track-sheet";
@@ -835,7 +805,7 @@
 
       '<button id="ws-library-view" class="ws-row"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg><span style="flex:1;text-align:left;">Downloads, queue &amp; playlists</span></button>' +
 
-      '<button id="ws-stats-view" class="ws-row"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg><span style="flex:1;text-align:left;">999 listening stats &amp; history</span></button>' +
+      '<button id="ws-stats-view" class="ws-row"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg><span style="flex:1;text-align:left;">Listening stats</span></button>' +
     '</div>';
 
   var styleEl = document.createElement("style");
@@ -874,7 +844,6 @@
       dlAlbumRow.style.display = "none";
     }
 
-    // Canvas backdrop chips
     var canvasLabel = CANVAS_MODES[state.canvasMode] || "Cover Beat";
     var canvasVal = sheet.querySelector("#ws-canvas-val");
     canvasVal.textContent = canvasLabel;
@@ -897,7 +866,6 @@
       canvasChipWrap.appendChild(chip);
     });
 
-    // Audio mode chips
     var activeCfg = AUDIO_MODES[state.audioMode] || AUDIO_MODES.normal;
     sheet.querySelector("#ws-speed-val").textContent = state.audioMode === "normal" ? "Normal" : activeCfg.label + " (" + activeCfg.rate + "x)";
     sheet.querySelector("#ws-speed-val").style.color = state.audioMode !== "normal" ? "#1ed760" : "#b3b3b3";
@@ -1001,13 +969,13 @@
   };
 
   // ==========================================
-  // 9. SPOTIFY-STYLE LYRIC CARD GENERATOR
+  // 8. SPOTIFY-STYLE LYRIC CARD GENERATOR
   // ==========================================
   var CARD_THEMES = [
-    { name: "999 Carbon", bg1: "#18181b", bg2: "#09090b", text: "#ffffff", sub: "#a1a1aa" },
-    { name: "Abyss Purple", bg1: "#581c87", bg2: "#1e1b4b", text: "#ffffff", sub: "#e9d5ff" },
-    { name: "GB&GR Blue", bg1: "#1d4ed8", bg2: "#0f172a", text: "#ffffff", sub: "#bfdbfe" },
-    { name: "DRFL Orange", bg1: "#c2410c", bg2: "#1c1917", text: "#ffffff", sub: "#fed7aa" }
+    { name: "Carbon", bg1: "#18181b", bg2: "#09090b", text: "#ffffff", sub: "#a1a1aa" },
+    { name: "Midnight", bg1: "#581c87", bg2: "#1e1b4b", text: "#ffffff", sub: "#e9d5ff" },
+    { name: "Cobalt", bg1: "#1d4ed8", bg2: "#0f172a", text: "#ffffff", sub: "#bfdbfe" },
+    { name: "Ember", bg1: "#c2410c", bg2: "#1c1917", text: "#ffffff", sub: "#fed7aa" }
   ];
   var activeCardTheme = 0;
 
@@ -1031,7 +999,7 @@
     var ctx = canvas.getContext("2d");
     var theme = CARD_THEMES[activeCardTheme];
     var cur = getCurrentTrack();
-    var text = (cardModal.querySelector("#wcard-text").value || "").trim() || "999 shit, turn a negative into a positive.";
+    var text = (cardModal.querySelector("#wcard-text").value || "").trim() || "Turn a negative into a positive.";
 
     var grad = ctx.createLinearGradient(0, 0, 900, 900);
     grad.addColorStop(0, theme.bg1);
@@ -1071,7 +1039,7 @@
 
     ctx.fillStyle = theme.sub;
     ctx.font = "bold 24px system-ui, -apple-system, sans-serif";
-    ctx.fillText("Wrldify • 999", 70, 830);
+    ctx.fillText("Wrldify", 70, 830);
   }
 
   sheet.querySelector("#ws-lyric-card").onclick = function () {
@@ -1101,7 +1069,7 @@
   };
 
   // ==========================================
-  // 10. DOWNLOADED, QUEUE & PLAYLISTS LIBRARY VIEW
+  // 9. DOWNLOADED, QUEUE & PLAYLISTS LIBRARY VIEW
   // ==========================================
   var libModal = document.createElement("div");
   libModal.style.cssText = "display:none;position:fixed;inset:0;z-index:1900000;background:#121212;color:#fff;flex-direction:column;padding:20px 18px 90px;overflow-y:auto;font-family:inherit;";
@@ -1300,21 +1268,21 @@
   };
 
   // ==========================================
-  // 11. 999 LISTENING STATS & HISTORY VIEW
+  // 10. LISTENING STATS & HISTORY VIEW
   // ==========================================
   var statsModal = document.createElement("div");
   statsModal.style.cssText = "display:none;position:fixed;inset:0;z-index:1900000;background:#121212;color:#fff;flex-direction:column;padding:20px 18px 90px;overflow-y:auto;font-family:inherit;";
   statsModal.innerHTML =
     '<div style="display:flex;align-items:center;gap:12px;margin-bottom:18px;">' +
       '<button id="wstats-back" style="background:transparent;border:none;color:#fff;font-size:20px;cursor:pointer;padding:4px;">←</button>' +
-      '<h2 style="font-size:20px;font-weight:700;margin:0;">999 Listening Stats</h2>' +
+      '<h2 style="font-size:20px;font-weight:700;margin:0;">Listening Stats</h2>' +
     '</div>' +
     '<div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-bottom:22px;">' +
       '<div style="background:rgba(255,255,255,0.06);padding:12px;border-radius:10px;"><div id="wst-mins" style="font-size:20px;font-weight:700;color:#1ed760;">0</div><div style="font-size:11px;color:#b3b3b3;margin-top:2px;">Minutes</div></div>' +
       '<div style="background:rgba(255,255,255,0.06);padding:12px;border-radius:10px;"><div id="wst-plays" style="font-size:20px;font-weight:700;">0</div><div style="font-size:11px;color:#b3b3b3;margin-top:2px;">Streams</div></div>' +
-      '<div style="background:rgba(255,255,255,0.06);padding:12px;border-radius:10px;"><div id="wst-rank" style="font-size:14px;font-weight:700;color:#c084fc;padding-top:4px;">999 Club</div><div style="font-size:11px;color:#b3b3b3;margin-top:4px;">Vault Tier</div></div>' +
+      '<div style="background:rgba(255,255,255,0.06);padding:12px;border-radius:10px;"><div id="wst-unique" style="font-size:20px;font-weight:700;">0</div><div style="font-size:11px;color:#b3b3b3;margin-top:2px;">Songs</div></div>' +
     '</div>' +
-    '<div style="font-size:13px;font-weight:700;color:#b3b3b3;margin-bottom:10px;">Top Vault Tracks</div>' +
+    '<div style="font-size:13px;font-weight:700;color:#b3b3b3;margin-bottom:10px;">Top Tracks</div>' +
     '<div id="wst-top" style="display:flex;flex-direction:column;gap:8px;margin-bottom:24px;"></div>' +
     '<div style="font-size:13px;font-weight:700;color:#b3b3b3;margin-bottom:10px;">Recently Played</div>' +
     '<div id="wst-recent" style="display:flex;flex-direction:column;gap:8px;"></div>';
@@ -1325,13 +1293,13 @@
     statsModal.style.display = "flex";
     var mins = Math.floor((stats.totalSec || 0) / 60);
     var plays = stats.totalPlays || 0;
+    var trackKeys = Object.keys(stats.tracks || {});
     statsModal.querySelector("#wst-mins").textContent = mins;
     statsModal.querySelector("#wst-plays").textContent = plays;
-    var rank = plays >= 250 ? "999 Legend" : plays >= 75 ? "Abyss Explorer" : plays >= 20 ? "Studio Regular" : "999 Initiate";
-    statsModal.querySelector("#wst-rank").textContent = rank;
+    statsModal.querySelector("#wst-unique").textContent = trackKeys.length;
 
     var topBox = statsModal.querySelector("#wst-top");
-    var sorted = Object.keys(stats.tracks || {}).map(function (k) {
+    var sorted = trackKeys.map(function (k) {
       return { title: k, count: stats.tracks[k].count, art: stats.tracks[k].art, url: stats.tracks[k].url };
     }).sort(function (a, b) { return b.count - a.count; }).slice(0, 8);
 
@@ -1368,7 +1336,7 @@
   statsModal.querySelector("#wstats-back").onclick = function () { statsModal.style.display = "none"; };
 
   // ==========================================
-  // 12. INJECT ALBUM DOWNLOAD ICON, INLINE ••• & LIBRARY PILLS
+  // 11. INJECT ALBUM DOWNLOAD ICON, INLINE ••• & LIBRARY PILLS
   // ==========================================
   setInterval(function () {
     injectSearchChips();
