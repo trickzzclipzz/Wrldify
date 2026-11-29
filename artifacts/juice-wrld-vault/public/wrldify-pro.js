@@ -128,6 +128,7 @@ var lh=$$("h1,h2,p").find(function(h){var t=(h.textContent||"").trim().toLowerCa
   function isRightNpTarget(el){
     if(!el||el.nodeType!==1||W.innerWidth<768)return false;
     if(el.getAttribute&&el.getAttribute('data-w-lyrics-box')==='1')return false;
+    if(el.closest&&el.closest('[data-w-lyrics-box="1"]'))return false;
     if(el.closest&&el.closest('[data-w-right-np="1"]'))return true;
     var cur=el;
     while(cur&&cur!==D.body&&cur.id!=='root'){
@@ -187,10 +188,11 @@ var lh=$$("h1,h2,p").find(function(h){var t=(h.textContent||"").trim().toLowerCa
     }
   }
 
-  function parseLineScore(el){
+  function scoreSingleNode(el){
     var cs=W.getComputedStyle(el);
     var score=0;
-    if(el.getAttribute('aria-current')==='true'||el.getAttribute('data-active')==='true')score+=200;
+    var cls=(typeof el.className==='string'?el.className:'');
+    if(el.getAttribute('aria-current')==='true'||el.getAttribute('data-active')==='true'||/\b(active|current|highlight)\b/i.test(cls))score+=200;
     var col=cs.color||'';
     var m=col.match(/rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)(?:\s*,\s*([0-9.]+))?\s*\)/);
     if(m){
@@ -207,19 +209,13 @@ var lh=$$("h1,h2,p").find(function(h){var t=(h.textContent||"").trim().toLowerCa
     return score;
   }
 
-  function getLyricLines(box){
-    var out=[];
-    var kids=box.children;
-    for(var i=0;i<kids.length;i++){
-      var el=kids[i];
-      var r=el.getBoundingClientRect();
-      if(r.height<8||r.width<36)continue;
-      var txt=(el.textContent||'').replace(/\s+/g,' ').trim();
-      if(!txt||txt.length>240)continue;
-      if(/^(lyrics|show more|show less|hide|close)$/i.test(txt))continue;
-      out.push(el);
+  function parseLineScore(el){
+    var s=scoreSingleNode(el);
+    if(el.children.length===1){
+      var childScore=scoreSingleNode(el.firstElementChild);
+      if(childScore>s)s=childScore;
     }
-    return out;
+    return s;
   }
 
   function bindLyricsPause(box){
@@ -255,58 +251,71 @@ var lh=$$("h1,h2,p").find(function(h){var t=(h.textContent||"").trim().toLowerCa
   }
 
   function syncLyricsAutoScroll(){
-    var boxes=[];
-    var labels=D.querySelectorAll('#root h1,#root h2,#root h3,#root h4,#root p,#root span,#root div');
-    for(var i=0;i<labels.length;i++){
-      var lbl=labels[i];
-      if(lbl.children.length>1)continue;
-      if((lbl.textContent||'').trim().toLowerCase()!=='lyrics')continue;
-      var lr=lbl.getBoundingClientRect();
-      if(lr.width<=0||lr.height<=0)continue;
-      var card=lbl.parentElement;
-      for(var up=0;up<4&&card&&card!==D.body&&card.id!=='root';up++){
-        var cr=card.getBoundingClientRect();
-        if(cr.width>=200&&cr.height>=110){
-          var candidate=null;
-          if(getLyricLines(card).length>=6)candidate=card;
-          else{
-            var inner=card.querySelectorAll('div');
-            for(var k=0;k<inner.length;k++){
-              if(getLyricLines(inner[k]).length>=6){candidate=inner[k];break;}
-            }
-          }
-          if(candidate){
-            boxes.push(candidate);
+    var candidates=D.querySelectorAll('#root p,#root button,#root div,#root span');
+    var groups=[];
+    var seenParents=[];
+    for(var i=0;i<candidates.length;i++){
+      var el=candidates[i];
+      if(el.children.length>1)continue;
+      var parent=el.parentElement;
+      if(!parent||seenParents.indexOf(parent)!==-1)continue;
+      seenParents.push(parent);
+      if(parent.closest('[data-w-sidebar="1"]'))continue;
+      var pr=parent.getBoundingClientRect();
+      if(pr.width<180)continue;
+      var lines=[];
+      var kids=parent.children;
+      for(var k=0;k<kids.length;k++){
+        var kid=kids[k];
+        if(kid.children.length>1)continue;
+        var kr=kid.getBoundingClientRect();
+        if(kr.height<10||kr.width<40)continue;
+        var txt=(kid.textContent||'').replace(/\s+/g,' ').trim();
+        if(txt.length<2||txt.length>240)continue;
+        if(/^(lyrics|show more|show less|hide|close|popular|credits|about the era|verified vault|good morning|your library|liked songs|sign in|\d+:\d+)$/i.test(txt))continue;
+        lines.push(kid);
+      }
+      if(lines.length>=6){
+        var firstR=lines[0].getBoundingClientRect();
+        var lastR=lines[lines.length-1].getBoundingClientRect();
+        if(lastR.top>firstR.top+80){
+          groups.push({list:parent,lines:lines});
+        }
+      }
+    }
+
+    for(var g=0;g<groups.length;g++){
+      var list=groups[g].list;
+      var lines=groups[g].lines;
+      var scrollBox=null;
+      var cur=list;
+      while(cur&&cur!==D.body&&cur.id!=='root'){
+        var cs=W.getComputedStyle(cur);
+        if((cs.overflowY==='auto'||cs.overflowY==='scroll')&&cur.scrollHeight>cur.clientHeight+20&&cur.clientHeight>=120){
+          scrollBox=cur;
+          break;
+        }
+        cur=cur.parentElement;
+      }
+      if(!scrollBox&&location.pathname.indexOf('/lyrics')===-1){
+        var card=list;
+        for(var up=0;up<3&&card&&card!==D.body&&card.id!=='root';up++){
+          var cr=card.getBoundingClientRect();
+          if(cr.width>=200&&cr.height>250&&/\blyrics\b/i.test(card.textContent||'')){
+            card.style.setProperty('max-height',W.innerWidth>=768?'260px':'240px','important');
+            card.style.setProperty('overflow-y','auto','important');
+            card.style.setProperty('overscroll-behavior','contain','important');
+            scrollBox=card;
             break;
           }
+          card=card.parentElement;
         }
-        card=card.parentElement;
       }
-    }
-    var divs=D.querySelectorAll('#root div');
-    for(var j=0;j<divs.length;j++){
-      var d=divs[j];
-      if(boxes.indexOf(d)!==-1)continue;
-      var cs=W.getComputedStyle(d);
-      if(cs.overflowY!=='auto'&&cs.overflowY!=='scroll')continue;
-      var dr=d.getBoundingClientRect();
-      if(dr.width<200||dr.height<140)continue;
-      if(getLyricLines(d).length>=8)boxes.push(d);
-    }
-    for(var b=0;b<boxes.length;b++){
-      var box=boxes[b];
-      box.setAttribute('data-w-lyrics-box','1');
-      bindLyricsPause(box);
-      var br=box.getBoundingClientRect();
-      var isFullOverlay=(br.height>=W.innerHeight*0.55);
-      if(!isFullOverlay){
-        box.style.setProperty('max-height',W.innerWidth>=768?'260px':'240px','important');
-        box.style.setProperty('overflow-y','auto','important');
-        box.style.setProperty('overscroll-behavior','contain','important');
-        box.style.setProperty('scroll-behavior','auto','important');
-      }
-      var lines=getLyricLines(box);
-      if(lines.length<4)continue;
+      if(!scrollBox)continue;
+      scrollBox.setAttribute('data-w-lyrics-box','1');
+      scrollBox.style.setProperty('scroll-behavior','auto','important');
+      bindLyricsPause(scrollBox);
+
       var scores=[],bestLine=null,bestScore=-1;
       for(var l=0;l<lines.length;l++){
         var sc=parseLineScore(lines[l]);
@@ -315,8 +324,8 @@ var lh=$$("h1,h2,p").find(function(h){var t=(h.textContent||"").trim().toLowerCa
       }
       scores.sort(function(x,y){return x-y;});
       var median=scores[Math.floor(scores.length/2)];
-      if(bestLine&&bestScore>=median+22){
-        glideBoxToLine(box,bestLine);
+      if(bestLine&&bestScore>=median+18){
+        glideBoxToLine(scrollBox,bestLine);
       }
     }
   }
