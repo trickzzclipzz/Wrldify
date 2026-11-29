@@ -1,3 +1,4 @@
+import { MediaSession } from "@capgo/capacitor-media-session";
 import { DownloadAppOverlay } from "./components/download-app-modal";
 import { createRoot } from "react-dom/client";
 import { RouterProvider } from "@tanstack/react-router";
@@ -25,3 +26,18 @@ createRoot(document.getElementById("root")!).render(
     </QueryClientProvider>
   </ClerkProvider>,
 );
+
+document.addEventListener("play", async () => {
+  try {
+    await MediaSession.setMetadata({
+      title: document.title || "Wrldify",
+      artist: "Juice WRLD",
+      album: "Wrldify Vault",
+      artwork: [{ src: `${window.location.origin}/wrldify-logo.jpg`, sizes: "512x512", type: "image/jpeg" }],
+    });
+    await MediaSession.setPlaybackState({ playbackState: "playing" });
+  } catch {}
+}, true);
+document.addEventListener("pause", async () => {
+  try { await MediaSession.setPlaybackState({ playbackState: "paused" }); } catch {}
+}, true);
