@@ -148,7 +148,7 @@
       return {
         title: title,
         artist: artist,
-        artBase64: imgToBase64(bestImg),
+        artBase64: getCoverUrl(bestImg),
         posMs: posMs,
         durMs: durMs
       };

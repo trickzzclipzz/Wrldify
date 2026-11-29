@@ -17,14 +17,16 @@ import android.media.MediaMetadata;
 import android.media.session.MediaSession;
 import android.media.session.PlaybackState;
 import android.os.Build;
-import android.util.Base64;
 import android.webkit.JavascriptInterface;
 import com.getcapacitor.BridgeActivity;
+import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
 
 public class MainActivity extends BridgeActivity {{
   private MediaSession mediaSession;
   private static final String CHANNEL_ID = "wrldify_playback";
-  private String lastArtHash = "";
+  private String cachedUrl = "";
   private Bitmap cachedArt = null;
 
   @Override
@@ -79,16 +81,27 @@ public class MainActivity extends BridgeActivity {{
     }});
   }}
 
-  private Bitmap decodeArt(String artBase64) {{
-    if (artBase64 == null || artBase64.isEmpty()) return cachedArt;
-    String hash = artBase64.length() + ":" + artBase64.substring(0, Math.min(48, artBase64.length()));
-    if (hash.equals(lastArtHash) && cachedArt != null) return cachedArt;
+  private Bitmap loadCover(String artUrl) {{
+    if (artUrl == null || artUrl.isEmpty()) return cachedArt;
+    if (artUrl.equals(cachedUrl) && cachedArt != null) return cachedArt;
     try {{
-      String raw = artBase64.contains(",") ? artBase64.substring(artBase64.indexOf(",") + 1) : artBase64;
-      byte[] bytes = Base64.decode(raw, Base64.DEFAULT);
-      Bitmap bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.length);
+      if (artUrl.contains("localhost/")) {{
+        String assetPath = "public/" + artUrl.substring(artUrl.indexOf("localhost/") + 10);
+        InputStream is = getAssets().open(assetPath);
+        Bitmap bmp = BitmapFactory.decodeStream(is);
+        if (bmp != null) {{ cachedUrl = artUrl; cachedArt = bmp; }}
+        return bmp;
+      }}
+      HttpURLConnection conn = (HttpURLConnection) new URL(artUrl).openConnection();
+      conn.setRequestProperty("User-Agent", "Mozilla/5.0");
+      conn.setInstanceFollowRedirects(true);
+      conn.setConnectTimeout(5000);
+      conn.setReadTimeout(5000);
+      conn.connect();
+      InputStream is = conn.getInputStream();
+      Bitmap bmp = BitmapFactory.decodeStream(is);
       if (bmp != null) {{
-        lastArtHash = hash;
+        cachedUrl = artUrl;
         cachedArt = bmp;
       }}
       return bmp;
@@ -99,50 +112,48 @@ public class MainActivity extends BridgeActivity {{
 
   public class MediaBridge {{
     @JavascriptInterface
-    public void update(String title, String artist, String artBase64, boolean playing, long posMs, long durMs) {{
-      Bitmap art = decodeArt(artBase64);
-      runOnUiThread(() -> {{
-        initMediaSession();
-        MediaMetadata.Builder mb = new MediaMetadata.Builder()
-          .putString(MediaMetadata.METADATA_KEY_TITLE, title)
-          .putString(MediaMetadata.METADATA_KEY_ARTIST, artist)
-          .putString(MediaMetadata.METADATA_KEY_ALBUM, "Wrldify");
-        if (durMs > 0) {{
-          mb.putLong(MediaMetadata.METADATA_KEY_DURATION, durMs);
-        }}
-        if (art != null) {{
-          mb.putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART, art);
-        }}
-        mediaSession.setMetadata(mb.build());
+    public void update(String title, String artist, String artUrl, boolean playing, long posMs, long durMs) {{
+      new Thread(() -> {{
+        Bitmap art = loadCover(artUrl);
+        runOnUiThread(() -> {{
+          initMediaSession();
+          MediaMetadata.Builder mb = new MediaMetadata.Builder()
+            .putString(MediaMetadata.METADATA_KEY_TITLE, title)
+            .putString(MediaMetadata.METADATA_KEY_ARTIST, artist)
+            .putString(MediaMetadata.METADATA_KEY_ALBUM, "Wrldify");
+          if (durMs > 0) mb.putLong(MediaMetadata.METADATA_KEY_DURATION, durMs);
+          if (art != null) mb.putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART, art);
+          mediaSession.setMetadata(mb.build());
 
-        int state = playing ? PlaybackState.STATE_PLAYING : PlaybackState.STATE_PAUSED;
-        long actions = PlaybackState.ACTION_PLAY
-          | PlaybackState.ACTION_PAUSE
-          | PlaybackState.ACTION_PLAY_PAUSE
-          | PlaybackState.ACTION_SKIP_TO_NEXT
-          | PlaybackState.ACTION_SKIP_TO_PREVIOUS
-          | PlaybackState.ACTION_SEEK_TO;
-        mediaSession.setPlaybackState(new PlaybackState.Builder()
-          .setActions(actions)
-          .setState(state, Math.max(0L, posMs), playing ? 1.0f : 0.0f)
-          .build());
+          int state = playing ? PlaybackState.STATE_PLAYING : PlaybackState.STATE_PAUSED;
+          long actions = PlaybackState.ACTION_PLAY
+            | PlaybackState.ACTION_PAUSE
+            | PlaybackState.ACTION_PLAY_PAUSE
+            | PlaybackState.ACTION_SKIP_TO_NEXT
+            | PlaybackState.ACTION_SKIP_TO_PREVIOUS
+            | PlaybackState.ACTION_SEEK_TO;
+          mediaSession.setPlaybackState(new PlaybackState.Builder()
+            .setActions(actions)
+            .setState(state, Math.max(0L, posMs), playing ? 1.0f : 0.0f)
+            .build());
 
-        Notification.Builder nb = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
-          ? new Notification.Builder(MainActivity.this, CHANNEL_ID)
-          : new Notification.Builder(MainActivity.this);
-        Intent launch = getPackageManager().getLaunchIntentForPackage(getPackageName());
-        PendingIntent pi = PendingIntent.getActivity(MainActivity.this, 0, launch, PendingIntent.FLAG_IMMUTABLE);
-        nb.setContentTitle(title)
-          .setContentText(artist)
-          .setSmallIcon(android.R.drawable.ic_media_play)
-          .setContentIntent(pi)
-          .setOngoing(playing)
-          .setStyle(new Notification.MediaStyle().setMediaSession(mediaSession.getSessionToken()));
-        if (art != null) nb.setLargeIcon(art);
+          Notification.Builder nb = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+            ? new Notification.Builder(MainActivity.this, CHANNEL_ID)
+            : new Notification.Builder(MainActivity.this);
+          Intent launch = getPackageManager().getLaunchIntentForPackage(getPackageName());
+          PendingIntent pi = PendingIntent.getActivity(MainActivity.this, 0, launch, PendingIntent.FLAG_IMMUTABLE);
+          nb.setContentTitle(title)
+            .setContentText(artist)
+            .setSmallIcon(android.R.drawable.ic_media_play)
+            .setContentIntent(pi)
+            .setOngoing(playing)
+            .setStyle(new Notification.MediaStyle().setMediaSession(mediaSession.getSessionToken()));
+          if (art != null) nb.setLargeIcon(art);
 
-        NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
-        if (nm != null) nm.notify(999, nb.build());
-      }});
+          NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
+          if (nm != null) nm.notify(999, nb.build());
+        }});
+      }}).start();
     }}
   }}
 }}
