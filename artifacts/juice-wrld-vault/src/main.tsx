@@ -1,3 +1,4 @@
+import { DownloadAppOverlay } from "./components/download-app-modal";
 import { createRoot } from "react-dom/client";
 import { RouterProvider } from "@tanstack/react-router";
 import { ClerkProvider } from "@clerk/react";
