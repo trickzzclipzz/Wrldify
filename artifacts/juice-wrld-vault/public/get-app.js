@@ -52,10 +52,7 @@
   if (!window.__nativeMediaWired) {
     window.__nativeMediaWired = true;
     var trackedAudio = null;
-    var lastSrc = "";
-    var lastBase64 = "";
 
-    // Capture ANY HTMLAudioElement even if created via new Audio() outside the DOM
     var origPlay = HTMLMediaElement.prototype.play;
     HTMLMediaElement.prototype.play = function () {
       trackedAudio = this;
@@ -76,22 +73,20 @@
       return (parseInt(m[1], 10) * 60 + parseInt(m[2], 10)) * 1000;
     }
 
-    function imgToBase64(img) {
-      if (!img || !img.src) return "";
-      if (img.src === lastSrc && lastBase64) return lastBase64;
-      try {
-        var canvas = document.createElement("canvas");
-        canvas.width = 256;
-        canvas.height = 256;
-        var ctx = canvas.getContext("2d");
-        ctx.drawImage(img, 0, 0, 256, 256);
-        var dataUrl = canvas.toDataURL("image/jpeg", 0.85);
-        lastSrc = img.src;
-        lastBase64 = dataUrl;
-        return dataUrl;
-      } catch (e) {
-        return lastBase64;
+    function getCoverUrl(img) {
+      if (img && img.currentSrc) return img.currentSrc;
+      if (img && img.src) return img.src;
+      var divs = Array.from(document.querySelectorAll("div"));
+      for (var i = 0; i < divs.length; i++) {
+        var bg = window.getComputedStyle(divs[i]).backgroundImage;
+        if (bg && bg.indexOf("url(") === 0 && bg.indexOf("wrldify-logo") === -1) {
+          var r = divs[i].getBoundingClientRect();
+          if (r.width >= 120 && r.height >= 120) {
+            return bg.slice(4, -1).replace(/["']/g, "");
+          }
+        }
       }
+      return "";
     }
 
     function getTrackInfo() {
@@ -101,7 +96,6 @@
       var posMs = 0;
       var durMs = 0;
 
-      // 1. Song title right above "Juice WRLD"
       var nodes = Array.from(document.querySelectorAll("p, span, h1, h2, h3, div"));
       for (var i = nodes.length - 1; i >= 0; i--) {
         var el = nodes[i];
@@ -114,7 +108,6 @@
         }
       }
 
-      // 2. Largest visible cover image on screen
       var imgs = Array.from(document.querySelectorAll("img"));
       var bestArea = 0;
       imgs.forEach(function (img) {
@@ -126,7 +119,6 @@
         }
       });
 
-      // 3. Position & duration from trackedAudio or visible MM:SS labels
       if (trackedAudio && !isNaN(trackedAudio.duration) && trackedAudio.duration > 0) {
         posMs = Math.round(trackedAudio.currentTime * 1000);
         durMs = Math.round(trackedAudio.duration * 1000);
@@ -148,7 +140,7 @@
       return {
         title: title,
         artist: artist,
-        artBase64: getCoverUrl(bestImg),
+        artUrl: getCoverUrl(bestImg),
         posMs: posMs,
         durMs: durMs
       };
@@ -168,7 +160,6 @@
       if (domAudios.some(function (a) { return !a.paused; })) return true;
       var playBtn = findCenterPlayButton();
       if (playBtn) {
-        // When playing, the center circle renders two vertical pause bars (two <rect> or two child bars)
         var rects = playBtn.querySelectorAll("rect, line");
         if (rects.length >= 2) return true;
       }
@@ -180,7 +171,7 @@
         if (!window.AndroidMedia) return;
         var info = getTrackInfo();
         var playing = isPlayingNow();
-        window.AndroidMedia.update(info.title, info.artist, info.artBase64, playing, info.posMs, info.durMs);
+        window.AndroidMedia.update(info.title, info.artist, info.artUrl, playing, info.posMs, info.durMs);
       } catch (e) {}
     }
 
