@@ -185,8 +185,8 @@ var lh=$$("h1,h2,p").find(function(h){var t=(h.textContent||"").trim().toLowerCa
     'html.w-wp-full #root,html.w-wp-full #root>div:not([data-w-np="1"]),html.w-wp-full #root main,html.w-wp-full [data-w-base="1"]{background:transparent!important;background-color:transparent!important;background-image:none!important}',
     'html.w-wp-full #root{position:relative!important;z-index:1!important}',
     'html.w-wp-full [data-w-card="1"],html.w-wp-full [data-w-card="1"]:hover,html.w-wp-full [data-w-card="1"]:active{background-color:rgba(16,16,20,0.52)!important;background-image:none!important}',
-    'html.w-wp-full [data-w-hero="1"],html.w-wp-full [data-w-hero="1"]:hover,html.w-wp-full [data-w-hero="1"]:active,html.w-wp-full [data-w-hero="1"]:focus-within{background-color:rgba(14,14,18,0.58)!important}',
-    'html.w-wp-full [data-w-hero-tint="1"],html.w-wp-full [data-w-hero="1"]:hover [data-w-hero-tint="1"],html.w-wp-full [data-w-hero="1"]:active [data-w-hero-tint="1"]{background:rgba(10,10,14,0.54)!important;opacity:1!important}',
+    'html.w-wp-full [data-w-hero="1"],html.w-wp-full [data-w-hero="1"]:hover,html.w-wp-full [data-w-hero="1"]:active,html.w-wp-full [data-w-hero="1"]:focus-within{background-color:rgba(12,12,16,0.68)!important;background-image:linear-gradient(180deg,rgba(10,10,14,0.78) 0%,rgba(12,12,16,0.56) 100%)!important}',
+    'html.w-wp-full [data-w-hero-tint="1"],html.w-wp-full [data-w-hero="1"]:hover [data-w-hero-tint="1"],html.w-wp-full [data-w-hero="1"]:active [data-w-hero-tint="1"]{background:rgba(10,10,14,0.55)!important;opacity:1!important}',
     '[data-w-hide-dots="1"]{display:none!important;visibility:hidden!important;pointer-events:none!important}',
     '.w-wp-lib-btn{display:inline-flex!important;align-items:center;gap:5px;padding:6px 12px;border-radius:999px;border:1px solid rgba(255,255,255,0.16);background:rgba(255,255,255,0.09);color:#fff;font-family:inherit;font-size:12px;font-weight:600;cursor:pointer;white-space:nowrap}',
     '.w-wp-lib-btn span{width:6px;height:6px;border-radius:50%;background:#1db954;display:inline-block}',
@@ -272,9 +272,13 @@ var lh=$$("h1,h2,p").find(function(h){var t=(h.textContent||"").trim().toLowerCa
         var pr=p.getBoundingClientRect();
         if(pr.width>=W.innerWidth*0.78&&pr.width<=W.innerWidth*0.98&&pr.height>=150&&pr.height<=440&&/Shuffle/i.test(p.textContent||'')){
           p.setAttribute('data-w-hero','1');
+          p.removeAttribute('data-w-base');
+          p.removeAttribute('data-w-card');
           var divs=p.querySelectorAll('div');
           for(var j=0;j<divs.length;j++){
             var d=divs[j];
+            d.removeAttribute('data-w-base');
+            d.removeAttribute('data-w-card');
             if((d.textContent||'').trim().length>0)continue;
             var dr=d.getBoundingClientRect();
             var dcs=W.getComputedStyle(d);
@@ -509,7 +513,7 @@ var lh=$$("h1,h2,p").find(function(h){var t=(h.textContent||"").trim().toLowerCa
     var els=D.querySelectorAll('#root div,#root main,#root section,#root header,#root nav,#root footer,#root aside');
     for(var i=0;i<els.length;i++){
       var el=els[i];
-      if(el===np||(np&&np.contains(el))||el.getAttribute('data-w-base')==='1'||el.getAttribute('data-w-nav')==='1'||el.getAttribute('data-w-hero')==='1'||el.getAttribute('data-w-hero-tint')==='1')continue;
+      if(el===np||(np&&np.contains(el))||el.closest('[data-w-hero="1"]')||el.getAttribute('data-w-base')==='1'||el.getAttribute('data-w-nav')==='1'||el.getAttribute('data-w-hero')==='1'||el.getAttribute('data-w-hero-tint')==='1')continue;
       var r=el.getBoundingClientRect();
       if(r.width<32||r.height<20)continue;
       var cs=W.getComputedStyle(el);
@@ -518,7 +522,7 @@ var lh=$$("h1,h2,p").find(function(h){var t=(h.textContent||"").trim().toLowerCa
       var isDark=/rgba?\(\s*([0-5]?\d)\s*,\s*([0-5]?\d)\s*,\s*([0-6]?\d)(?:\s*,\s*(0\.[3-9]\d*|1))?\s*\)/.test(bg);
       var hasGrad=bi.indexOf('gradient')!==-1;
       var isPage=r.width>=W.innerWidth*0.86&&r.height>=W.innerHeight*0.5;
-      var isTopGrad=r.width>=W.innerWidth*0.86&&r.top<140&&hasGrad;
+      var isTopGrad=r.width>=W.innerWidth*0.86&&r.top>=-8&&r.top<=24&&r.height<220&&hasGrad;
       if((isPage||isTopGrad)&&(isDark||hasGrad)){
         el.setAttribute('data-w-base','1');
       }else if(!isPage&&isDark&&r.height<260&&el.getAttribute('data-w-card')!=='1'){
