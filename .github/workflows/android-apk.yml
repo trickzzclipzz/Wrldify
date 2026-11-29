@@ -17,26 +17,30 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
           cache: pnpm
 
       - name: Install dependencies & build web app
         run: |
-          pnpm install
+          pnpm install --no-frozen-lockfile
           pnpm --filter @workspace/juice-wrld-vault run build
 
-      - name: Setup Capacitor Android
+      - name: Setup Capacitor Android & Launcher Icon
         working-directory: artifacts/juice-wrld-vault
         run: |
           pnpm add @capacitor/core @capacitor/cli @capacitor/android
+          pnpm add -D @capacitor/assets
           npx cap add android
+          mkdir -p assets
+          cp public/wrldify-logo.jpg assets/icon.jpg || true
+          npx @capacitor/assets generate --android || true
           npx cap sync android
 
-      - name: Setup Java 17
+      - name: Setup Java 21
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: 17
+          java-version: 21
 
       - name: Build Debug APK
         working-directory: artifacts/juice-wrld-vault/android
