@@ -1085,7 +1085,7 @@ var lh=$$("h1,h2,p").find(function(h){var t=(h.textContent||"").trim().toLowerCa
     '.w-wp-lib-btn span{width:6px;height:6px;border-radius:50%;background:#1db954;display:inline-block}',
     '#w-wp-desk-gear{display:none;align-items:center;justify-content:center;width:34px;height:34px;border-radius:9999px;border:1px solid rgba(255,255,255,0.16);background:rgba(255,255,255,0.09);color:#fff;cursor:pointer;margin-right:8px;flex-shrink:0;transition:background 0.15s,transform 0.15s}',
     '#w-wp-desk-gear:hover{background:rgba(255,255,255,0.18);transform:scale(1.04)}',
-    '#w-wp-desk-gear.w-gear-float{position:fixed;top:12px;right:155px;z-index:950;margin-right:0}',
+    '#w-wp-desk-gear.w-gear-float{position:fixed;top:12px;right:155px;z-index:2147483645;margin-right:0}',
     '@media(min-width:768px){#w-wp-desk-gear{display:inline-flex}}',
     '#w-wp-pill{position:fixed;top:14px;right:14px;z-index:2147483646;display:none;align-items:center;gap:6px;padding:9px 14px;border-radius:999px;border:1px solid rgba(255,255,255,0.2);background:rgba(18,18,22,0.95);color:#fff;font-family:inherit;font-size:13px;font-weight:700;box-shadow:0 6px 22px rgba(0,0,0,0.55);cursor:pointer}',
     '#w-wp-pill span{width:8px;height:8px;border-radius:50%;background:#1db954;display:inline-block}',
@@ -1347,6 +1347,7 @@ var lh=$$("h1,h2,p").find(function(h){var t=(h.textContent||"").trim().toLowerCa
   pill.innerHTML='<span></span>Wallpaper';
   pill.onclick=openWpModal;
   D.body.appendChild(pill);
+  setInterval(placeDesktopGear,1200);D.addEventListener('keydown',function(e){if((e.ctrlKey||e.metaKey)&&e.key===','){openWpModal(e);}});
 
   var ov=D.createElement('div');
   ov.id='w-wp-ov';
