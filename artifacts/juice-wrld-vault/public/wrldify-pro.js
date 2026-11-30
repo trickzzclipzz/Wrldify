@@ -2102,13 +2102,24 @@ var lh=$$("h1,h2,p").find(function(h){var t=(h.textContent||"").trim().toLowerCa
 
 
 
+
 /*WRLDIFY_FAILOVER_START*/
 (function(){
   if(window.__wApiFailover)return;
   window.__wApiFailover=true;
   var D=document,W=window,DB_NAME='wrldify_vault_cache_db',STORE='api_cache';
-  var lastTitle='',ytFallbackEl=null,isOffline=false,pollTimer=null,urlTitleMap={};
+  var lastTitle='',ytFallbackEl=null,isOffline=false,pollTimer=null;
+  var urlTitleMap={},streamMap={},songById={};
   var AUDIUS_HOSTS=['https://api.audius.co','https://discoveryprovider.audius.co','https://discoveryprovider2.audius.co'];
+
+  function hashNum(str){
+    var h=2166136261;
+    for(var i=0;i<str.length;i++){
+      h^=str.charCodeAt(i);
+      h=(h*16777619)>>>0;
+    }
+    return (h%89999999)+10000000;
+  }
 
   function openCacheDB(){
     return new Promise(function(resolve){
@@ -2245,42 +2256,110 @@ var lh=$$("h1,h2,p").find(function(h){var t=(h.textContent||"").trim().toLowerCa
     }catch(e){}
   }
 
-  function buildAudiusCatalogResponse(u){
+  function mapAudiusToRawSongs(tracks,fallbackLabel){
+    var eraObj={id:1,name:'Backup Vault (Audius)',description:'Live Audius backup stream while Vault API is offline',time_frame:'2017-2019',play_count:10};
+    var mapped=[];
+    for(var i=0;i<tracks.length;i++){
+      var t=tracks[i];
+      if(!t||!t.id||t.is_streamable===false)continue;
+      var host=t._host||'https://api.audius.co';
+      var directStream=host+'/v1/tracks/'+t.id+'/stream?app_name=wrldify';
+      var bPath='wbackup://audius/'+t.id;
+      var numId=hashNum(String(t.id));
+      var dur=t.duration||180;
+      var mins=Math.floor(dur/60);
+      var secs=('0'+(dur%60)).slice(-2);
+      var cov=(t.artwork&&(t.artwork['480x480']||t.artwork['150x150']))||null;
+      var title=t.title||fallbackLabel;
+      streamMap[bPath]=directStream;
+      urlTitleMap[bPath]=title;
+      urlTitleMap[directStream]=title;
+      var raw={
+        id:numId,
+        name:title,
+        category:'unreleased',
+        era:eraObj,
+        path:bPath,
+        length:mins+':'+secs,
+        image_url:cov,
+        album:'Juice WRLD Vault (Backup)',
+        credited_artists:'Juice WRLD',
+        producers:'',
+        has_lyrics:false,
+        track_titles:[],
+        lyrics:'',
+        synced_lyrics:''
+      };
+      songById[numId]=raw;
+      mapped.push(raw);
+    }
+    return mapped;
+  }
+
+  function buildSchemaBackupResponse(u){
+    var eraObj={id:1,name:'Backup Vault (Audius)',description:'Live Audius backup stream while Vault API is offline',time_frame:'2017-2019',play_count:10};
+    if(/\/stats\/?/i.test(u)){
+      return Promise.resolve(new Response(JSON.stringify({
+        total_songs:12,
+        category_stats:{unreleased:12},
+        era_stats:{'Backup Vault (Audius)':12}
+      }),{status:200,headers:{'Content-Type':'application/json'}}));
+    }
+    if(/\/eras\/?/i.test(u)){
+      return Promise.resolve(new Response(JSON.stringify({
+        count:1,
+        next:null,
+        results:[eraObj]
+      }),{status:200,headers:{'Content-Type':'application/json'}}));
+    }
+    var singleMatch=u.match(/\/songs\/(\d+)\/?/i);
+    if(singleMatch){
+      var found=songById[Number(singleMatch[1])];
+      if(found){
+        return Promise.resolve(new Response(JSON.stringify(found),{status:200,headers:{'Content-Type':'application/json'}}));
+      }
+    }
     var m=u.match(/[?&](?:search|q)=([^&]+)/i);
     var rawQ=m&&m[1]?decodeURIComponent(m[1].replace(/\+/g,' ')):'Juice WRLD unreleased';
     var fullQ=/juice\s*wrld/i.test(rawQ)?rawQ:('Juice WRLD '+rawQ);
-    if(/\/eras\//i.test(u)){
-      return Promise.resolve(new Response(JSON.stringify([{id:1,name:'Backup Vault (Audius)'}]),{status:200,headers:{'Content-Type':'application/json'}}));
-    }
-    if(/\/categories\//i.test(u)){
-      return Promise.resolve(new Response(JSON.stringify([{id:1,name:'Backup Stream'}]),{status:200,headers:{'Content-Type':'application/json'}}));
-    }
+
     return searchAudiusTracks(fullQ).then(function(tracks){
-      var mapped=[];
-      for(var i=0;i<tracks.length;i++){
-        var t=tracks[i];
-        if(!t||!t.id||t.is_streamable===false)continue;
-        var streamUrl=(t._host||'https://api.audius.co')+'/v1/tracks/'+t.id+'/stream?app_name=wrldify';
-        var dur=t.duration||180;
-        var mins=Math.floor(dur/60);
-        var secs=('0'+(dur%60)).slice(-2);
-        urlTitleMap[streamUrl]=t.title||rawQ;
-        mapped.push({
-          id:t.id,
-          name:t.title||rawQ,
-          title:t.title||rawQ,
-          category:'Backup Stream',
-          era:{id:1,name:'Backup Vault (Audius)'},
-          length:mins+':'+secs,
-          duration:dur,
-          path:streamUrl,
-          stream_url:streamUrl,
-          file_names:[streamUrl],
-          cover:(t.artwork&&(t.artwork['480x480']||t.artwork['150x150']))||''
+      var mapped=mapAudiusToRawSongs(tracks,rawQ);
+      showBadge('Vault API Offline • Loaded Backup Vault ('+mapped.length+')','offline');
+      if(/\/albums\/?/i.test(u)){
+        var albumSongs=mapped.map(function(s,idx){
+          return {
+            order:idx+1,
+            path:s.path,
+            song:{
+              id:s.id,
+              name:s.name,
+              category:s.category,
+              length:s.length,
+              image_url:s.image_url
+            }
+          };
         });
+        var cover=(mapped[0]&&mapped[0].image_url)||null;
+        return new Response(JSON.stringify({
+          count:1,
+          next:null,
+          results:[{
+            id:999001,
+            title:'Juice WRLD Backup Vault',
+            type:'Compilation',
+            release_date:'2026-01-01',
+            description:'Streaming live backup tracks while juicewrldapi.com is offline',
+            cover_url:cover,
+            songs:albumSongs
+          }]
+        }),{status:200,headers:{'Content-Type':'application/json'}});
       }
-      showBadge('Vault API Offline • Loaded Backup Catalog ('+mapped.length+')','offline');
-      return new Response(JSON.stringify({count:mapped.length,next:null,previous:null,results:mapped}),{status:200,headers:{'Content-Type':'application/json'}});
+      return new Response(JSON.stringify({
+        count:mapped.length,
+        next:null,
+        results:mapped
+      }),{status:200,headers:{'Content-Type':'application/json'}});
     });
   }
 
@@ -2299,7 +2378,7 @@ var lh=$$("h1,h2,p").find(function(h){var t=(h.textContent||"").trim().toLowerCa
             showBadge('Vault API Offline • Loaded Cached Catalog','offline');
             return new Response(cached,{status:200,headers:{'Content-Type':'application/json'}});
           }
-          return buildAudiusCatalogResponse(u);
+          return buildSchemaBackupResponse(u);
         });
       }
 
@@ -2333,6 +2412,19 @@ var lh=$$("h1,h2,p").find(function(h){var t=(h.textContent||"").trim().toLowerCa
       }
     }
   },true);
+
+  function resolveMappedBackupUrl(src){
+    if(!src)return null;
+    try{
+      var dec=decodeURIComponent(src);
+      var pm=dec.match(/wbackup:\/\/audius\/([a-zA-Z0-9_-]+)/);
+      if(pm&&pm[1]){
+        var key='wbackup://audius/'+pm[1];
+        return streamMap[key]||('https://api.audius.co/v1/tracks/'+pm[1]+'/stream?app_name=wrldify');
+      }
+    }catch(e){}
+    return null;
+  }
 
   function extractTitleFromSrc(src){
     if(urlTitleMap[src])return urlTitleMap[src];
@@ -2368,8 +2460,18 @@ var lh=$$("h1,h2,p").find(function(h){var t=(h.textContent||"").trim().toLowerCa
     el._wLastFail=src;
     isOffline=true;
     startAutoRecovery();
-    var qTitle=extractTitleFromSrc(src);
-    if(!qTitle)return;
+    var qTitle=extractTitleFromSrc(src)||'Juice WRLD';
+    var mappedUrl=resolveMappedBackupUrl(src);
+    if(mappedUrl){
+      closeYtFallback();
+      el.src=mappedUrl;
+      origPlay.call(el).then(function(){
+        showBadge('Playing Backup Stream: '+qTitle,'offline');
+      }).catch(function(){
+        openYtFallback(qTitle);
+      });
+      return;
+    }
     showBadge('Vault Stream Down • Finding Backup...','offline');
     findBackupStream(qTitle).then(function(backupUrl){
       if(backupUrl){
@@ -2387,12 +2489,32 @@ var lh=$$("h1,h2,p").find(function(h){var t=(h.textContent||"").trim().toLowerCa
     });
   }
 
+  var srcDesc=Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype,'src');
+  if(srcDesc&&srcDesc.set){
+    Object.defineProperty(HTMLMediaElement.prototype,'src',{
+      get:srcDesc.get,
+      set:function(v){
+        if(this.tagName==='AUDIO'&&this.id!=='w-wp-vid'&&typeof v==='string'){
+          var mapped=resolveMappedBackupUrl(v);
+          if(mapped)v=mapped;
+        }
+        return srcDesc.set.call(this,v);
+      },
+      configurable:true
+    });
+  }
+
   var origPlay=HTMLMediaElement.prototype.play;
   HTMLMediaElement.prototype.play=function(){
     var self=this;
-    if(self.tagName==='AUDIO'&&self.id!=='w-wp-vid'&&!self._wErrHooked){
-      self._wErrHooked=true;
-      self.addEventListener('error',function(){triggerAudioFailover(self);});
+    if(self.tagName==='AUDIO'&&self.id!=='w-wp-vid'){
+      var curS=self.currentSrc||self.src||'';
+      var mapped=resolveMappedBackupUrl(curS);
+      if(mapped&&curS!==mapped)self.src=mapped;
+      if(!self._wErrHooked){
+        self._wErrHooked=true;
+        self.addEventListener('error',function(){triggerAudioFailover(self);});
+      }
     }
     var p=origPlay.apply(this,arguments);
     if(p&&typeof p.catch==='function'){
