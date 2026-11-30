@@ -2045,7 +2045,7 @@ var lh=$$("h1,h2,p").find(function(h){var t=(h.textContent||"").trim().toLowerCa
     '.w-vid-hdr{display:flex;align-items:center;justify-content:space-between;padding:14px 18px;border-bottom:1px solid rgba(255,255,255,0.08);gap:10px}',
     '.w-vid-close{background:rgba(255,255,255,0.1);border:none;color:#fff;width:32px;height:32px;border-radius:50%;font-size:16px;cursor:pointer}',
     '.w-vid-body{overflow-y:auto;padding:16px 18px;display:flex;flex-direction:column;gap:14px}',
-    '.w-vid-stage{position:relative;width:100%;aspect-ratio:16/9;background:#000;border-radius:12px;overflow:hidden;border:1px solid rgba(255,255,255,0.1)}',
+    '.w-vid-stage{position:relative;flex:0 0 auto;width:100%;height:0;padding-top:56.25%;background:#000;border-radius:12px;overflow:hidden;border:1px solid rgba(255,255,255,0.1)}',
     '.w-vid-stage iframe{position:absolute;inset:0;width:100%;height:100%;border:0}',
     '.w-vid-now{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}',
     '.w-vid-ytbtn{background:#ff0033;color:#fff;text-decoration:none;font-size:12px;font-weight:700;padding:7px 12px;border-radius:999px;white-space:nowrap}',
@@ -2112,7 +2112,7 @@ var lh=$$("h1,h2,p").find(function(h){var t=(h.textContent||"").trim().toLowerCa
   var curCat='All',curQuery='',curId=BASE_VIDEOS[0].id;
   function playVideo(v){
     curId=v.id;
-    pauseVaultAudio();
+    pauseVaultAudio();var b=D.querySelector('.w-vid-body');if(b)b.scrollTo({top:0,behavior:'smooth'});
     D.getElementById('w-vid-frame').src='https://www.youtube-nocookie.com/embed/'+v.id+'?autoplay=1&rel=0';
     D.getElementById('w-vid-cur-title').textContent=v.title;
     D.getElementById('w-vid-cur-sub').textContent=v.sub;
