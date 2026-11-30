@@ -1971,3 +1971,214 @@ var lh=$$("h1,h2,p").find(function(h){var t=(h.textContent||"").trim().toLowerCa
   setInterval(function(){injectSettingsUI();placeShelves();hookSearch();},250);
 })();
 /*WRLDIFY_VAULTS_V2_END*/
+/*WRLDIFY_RADIO_START*/
+(function(){
+  if(window.__wRadioInit)return;window.__wRadioInit=true;
+  var D=document,W=window,catalog=[],catMap={},tunedIn=false,st=null,lastUid='',lastSeed=0;
+  var lid=localStorage.getItem('wrldify_radio_lid');
+  if(!lid){lid='w_'+Math.random().toString(36).slice(2,10);localStorage.setItem('wrldify_radio_lid',lid);}
+
+  function esc(s){return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
+  function fmt(sec){if(!isFinite(sec)||sec<0)sec=0;var m=Math.floor(sec/60),s=Math.floor(sec%60);return m+':'+(s<10?'0':'')+s;}
+
+  function addTrack(t){
+    if(!t||!t.url||!t.title||typeof t.url!=='string')return;
+    if(!/^https?:\/\/|^\//.test(t.url)||catMap[t.url])return;
+    catMap[t.url]=true;
+    catalog.push({
+      id:t.id||t.title,
+      title:String(t.title).trim(),
+      era:String(t.era||'Juice WRLD Vault').trim(),
+      cover:String(t.cover||''),
+      url:t.url,
+      durationMs:Number(t.durationMs)||195000
+    });
+  }
+
+  function scanObj(o,d){
+    if(!o||typeof o!=='object'||d>4)return;
+    if(Array.isArray(o)){for(var i=0;i<o.length;i++)scanObj(o[i],d+1);return;}
+    var u=o.audio_url||o.audioUrl||o.streamUrl||o.mp3||o.file_url||o.fileUrl||(typeof o.url==='string'&&/\.(mp3|m4a|ogg|wav|flac)(\?|$)/i.test(o.url)?o.url:'');
+    var ti=o.title||o.name||o.song_title;
+    if(u&&ti&&typeof ti==='string'){
+      addTrack({id:o.id||ti,title:ti,era:o.era||o.album||o.category||'Vault',cover:o.cover||o.cover_url||o.artwork||o.image||'',url:u,durationMs:(o.duration&&o.duration<1200?o.duration*1000:o.duration)||195000});
+    }
+    var ks=Object.keys(o);
+    for(var j=0;j<ks.length;j++)scanObj(o[ks[j]],d+1);
+  }
+
+  var origFetch=W.fetch;
+  if(origFetch){
+    W.fetch=function(res){
+      var uStr=(typeof res==='string')?res:(res&&res.url)||'';
+      var p=origFetch.apply(this,arguments);
+      if(uStr.indexOf('/api/radio')===-1){
+        p.then(function(r){
+          var ct=(r.headers&&r.headers.get('content-type'))||'';
+          if(ct.indexOf('json')!==-1)r.clone().json().then(function(j){scanObj(j,0);}).catch(function(){});
+        }).catch(function(){});
+      }
+      return p;
+    };
+  }
+
+  var css=D.createElement('style');
+  css.textContent=[
+    '#w-radio-wrap{margin:12px 0 18px;padding:13px 15px;border-radius:16px;background:rgba(18,18,24,0.82);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);border:1px solid rgba(255,255,255,0.11);box-shadow:0 10px 28px rgba(0,0,0,0.45);display:flex;flex-direction:column;gap:10px;color:#fff}',
+    '#w-radio-wrap.live{border-color:rgba(29,185,84,0.55);box-shadow:0 10px 30px rgba(29,185,84,0.16)}',
+    '.w-rd-top{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}',
+    '.w-rd-badge{display:inline-flex;align-items:center;gap:6px;font-size:11px;font-weight:800;letter-spacing:0.06em;text-transform:uppercase;color:#fff}',
+    '.w-rd-dot{width:8px;height:8px;border-radius:999px;background:#ef4444;box-shadow:0 0 8px #ef4444;animation:wPulse 1.4s infinite}',
+    '@keyframes wPulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:0.45;transform:scale(0.82)}}',
+    '.w-rd-pill{font-size:11px;font-weight:700;padding:3px 9px;border-radius:999px;background:rgba(255,255,255,0.08);color:#d4d4d8}',
+    '.w-rd-main{display:flex;align-items:center;gap:12px;flex-wrap:wrap}',
+    '.w-rd-art{width:48px;height:48px;border-radius:10px;object-fit:cover;background:#27272a;flex-shrink:0;display:flex;align-items:center;justify-content:center;font-size:20px;color:#1db954}',
+    '.w-rd-info{flex:1;min-width:160px}',
+    '.w-rd-t{font-size:14px;font-weight:800;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
+    '.w-rd-s{font-size:12px;color:#a1a1aa;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px}',
+    '.w-rd-bar{width:100%;height:4px;border-radius:999px;background:rgba(255,255,255,0.12);overflow:hidden;margin-top:6px}',
+    '.w-rd-fill{height:100%;width:0%;background:#1db954;transition:width 0.35s linear}',
+    '.w-rd-btns{display:flex;align-items:center;gap:8px;flex-wrap:wrap}',
+    '.w-rd-btn{padding:8px 13px;border-radius:999px;border:1px solid rgba(255,255,255,0.14);background:rgba(255,255,255,0.08);color:#fff;font-size:12px;font-weight:700;cursor:pointer;white-space:nowrap}',
+    '.w-rd-btn:hover{background:rgba(255,255,255,0.16)}',
+    '.w-rd-btn.pri{background:#1db954;color:#000;border-color:#1db954}',
+    '.w-rd-btn.voted{border-color:#f59e0b;color:#fbbf24}',
+    '#w-rd-modal{position:fixed;inset:0;z-index:2147483646;background:rgba(0,0,0,0.72);backdrop-filter:blur(8px);display:none;align-items:center;justify-content:center;padding:16px}',
+    '#w-rd-modal.open{display:flex}',
+    '.w-rd-box{width:100%;max-width:440px;max-height:78vh;display:flex;flex-direction:column;gap:10px;padding:16px;border-radius:16px;background:#16161c;border:1px solid rgba(255,255,255,0.14);color:#fff}',
+    '.w-rd-inp{width:100%;box-sizing:border-box;padding:10px 12px;border-radius:10px;border:1px solid rgba(255,255,255,0.16);background:#0f0f13;color:#fff;font-size:14px;outline:none}',
+    '.w-rd-list{overflow-y:auto;display:flex;flex-direction:column;gap:4px;max-height:50vh}',
+    '.w-rd-item{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 10px;border-radius:8px;cursor:pointer}',
+    '.w-rd-item:hover{background:rgba(255,255,255,0.09)}'
+  ].join('');
+  D.head.appendChild(css);
+
+  var rAud=D.createElement('audio');rAud.id='w-radio-audio';rAud.preload='auto';rAud.crossOrigin='anonymous';D.body.appendChild(rAud);
+  D.addEventListener('play',function(e){
+    if(e.target&&e.target.tagName==='AUDIO'&&e.target!==rAud){
+      if(e.target.src&&e.target.currentTime<2){
+        var tiEl=D.querySelector('[data-w-player-bar="1"] a,[data-w-player-bar="1"] div');
+        addTrack({title:(tiEl&&tiEl.textContent)||'Vault Track',url:e.target.src,durationMs:(isFinite(e.target.duration)&&e.target.duration>20)?e.target.duration*1000:195000});
+      }
+      if(tunedIn){tunedIn=false;rAud.pause();renderBar();}
+    }
+  },true);
+
+  var modal=D.createElement('div');modal.id='w-rd-modal';
+  modal.innerHTML='<div class="w-rd-box"><div style="display:flex;justify-content:space-between;align-items:center"><strong>Request a Song for Wrldify Radio</strong><button type="button" class="w-rd-btn" id="w-rd-mclose">✕</button></div><input class="w-rd-inp" id="w-rd-q" placeholder="Search Juice WRLD tracks in vault..."><div class="w-rd-list" id="w-rd-res"></div></div>';
+  D.body.appendChild(modal);
+
+  function renderModalList(q){
+    var box=D.getElementById('w-rd-res');if(!box)return;
+    var term=(q||'').toLowerCase().trim();
+    var hits=catalog.filter(function(t){return !term||t.title.toLowerCase().indexOf(term)!==-1||t.era.toLowerCase().indexOf(term)!==-1;}).slice(0,25);
+    if(!hits.length){box.innerHTML='<div style="font-size:12px;color:#a1a1aa;padding:12px">Play or browse any era first to index tracks, then search here.</div>';return;}
+    box.innerHTML=hits.map(function(t,i){
+      return '<div class="w-rd-item" data-ix="'+i+'"><div style="min-width:0"><div class="w-rd-t">'+esc(t.title)+'</div><div class="w-rd-s">'+esc(t.era)+'</div></div><span class="w-rd-pill">+ Queue</span></div>';
+    }).join('');
+    box.onclick=function(e){
+      var it=e.target.closest('.w-rd-item');if(!it)return;
+      var tr=hits[Number(it.getAttribute('data-ix'))];if(!tr)return;
+      modal.classList.remove('open');
+      api('request',{track:tr});
+    };
+  }
+  D.getElementById('w-rd-mclose').onclick=function(){modal.classList.remove('open');};
+  modal.onclick=function(e){if(e.target===modal)modal.classList.remove('open');};
+  D.getElementById('w-rd-q').oninput=function(e){renderModalList(e.target.value);};
+
+  function syncAudio(){
+    var cur=st&&st.current;
+    if(!tunedIn||!cur||!cur.url){if(!rAud.paused)rAud.pause();return;}
+    if(lastUid!==cur.uid){
+      lastUid=cur.uid;
+      rAud.src=cur.url;
+    }
+    var targetSec=Math.max(0,(Date.now()-cur.startedAt)/1000);
+    if(isFinite(rAud.duration)&&rAud.duration>0&&targetSec>=rAud.duration-1)return;
+    if(rAud.readyState>=1&&Math.abs((rAud.currentTime||0)-targetSec)>2.8){
+      try{rAud.currentTime=targetSec;}catch(e){}
+    }
+    if(rAud.paused)rAud.play().catch(function(){});
+  }
+
+  function api(action,extra){
+    var payload=Object.assign({action:action||'ping',listenerId:lid,tunedIn:tunedIn},extra||{});
+    if(catalog.length&&Date.now()-lastSeed>15000){
+      lastSeed=Date.now();
+      payload.action=action||'seed';
+      payload.tracks=catalog.slice(0,40);
+    }
+    return origFetch('/api/radio',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)})
+      .then(function(r){return r.json();})
+      .then(function(data){st=data;syncAudio();renderBar();})
+      .catch(function(){});
+  }
+
+  function mountBar(){
+    var onHome=(location.pathname==='/'||location.pathname===''||location.pathname==='/home');
+    var wrap=D.getElementById('w-radio-wrap');
+    if(!onHome){if(wrap)wrap.remove();return null;}
+    var gm=null,hs=D.querySelectorAll('#root h1,#root h2,#root h3,#root div,#root span');
+    for(var i=0;i<hs.length;i++){
+      if(hs[i].children.length===0&&/^Good (morning|evening|afternoon)$/i.test((hs[i].textContent||'').trim())){gm=hs[i];break;}
+    }
+    if(!gm)return null;
+    var sec=gm.parentElement;
+    while(sec&&sec.parentElement&&sec.parentElement.id!=='root'){
+      var pt=sec.parentElement.textContent||'';
+      if(pt.indexOf('Verified vault')!==-1&&pt.indexOf('Popular')!==-1)break;
+      sec=sec.parentElement;
+    }
+    if(!sec||!sec.parentElement)return null;
+    if(!wrap){
+      wrap=D.createElement('div');wrap.id='w-radio-wrap';
+      sec.parentElement.insertBefore(wrap,sec.nextSibling);
+    }else if(wrap.parentElement!==sec.parentElement){
+      sec.parentElement.insertBefore(wrap,sec.nextSibling);
+    }
+    return wrap;
+  }
+
+  function renderBar(){
+    var w=mountBar();if(!w)return;
+    w.className=tunedIn?'live':'';
+    var cur=st&&st.current;
+    var title=cur?cur.title:(catalog.length?'Ready to Spin • Tap Request or Tune In':'Loading Wrldify Radio...');
+    var sub=cur?(cur.era+(st.nextUp?' • Up Next: '+st.nextUp:'')):'24/7 Live Juice WRLD Vault Stream';
+    var lCount=(st&&typeof st.listeners==='number')?st.listeners:0;
+    var vCnt=(st&&st.skipVotes)||0,vNeed=(st&&st.skipNeeded)||1,voted=!!(st&&st.hasVoted);
+    var pct=0,tmTxt='LIVE';
+    if(cur&&cur.durationMs>0){
+      var el=Math.max(0,Math.min(cur.durationMs,Date.now()-cur.startedAt));
+      pct=Math.min(100,(el/cur.durationMs)*100);
+      tmTxt=fmt(el/1000)+' / '+fmt(cur.durationMs/1000);
+    }
+    w.innerHTML='<div class="w-rd-top"><span class="w-rd-badge"><span class="w-rd-dot"></span>WRLDIFY RADIO • ON AIR</span><div style="display:flex;gap:6px;align-items:center"><span class="w-rd-pill">🎧 '+lCount+' listening</span><span class="w-rd-pill">'+tmTxt+'</span></div></div>'+
+      '<div class="w-rd-main">'+(cur&&cur.cover?'<img class="w-rd-art" src="'+esc(cur.cover)+'">':'<div class="w-rd-art">999</div>')+
+      '<div class="w-rd-info"><div class="w-rd-t">'+esc(title)+'</div><div class="w-rd-s">'+esc(sub)+'</div><div class="w-rd-bar"><div class="w-rd-fill" style="width:'+pct+'%"></div></div></div>'+
+      '<div class="w-rd-btns"><button type="button" class="w-rd-btn'+(tunedIn?'':' pri')+'" id="w-rd-tune">'+(tunedIn?'Leave Radio':'▶ Tune In')+'</button>'+
+      '<button type="button" class="w-rd-btn'+(voted?' voted':'')+'" id="w-rd-skip">⏭ Skip ('+vCnt+'/'+vNeed+')</button>'+
+      '<button type="button" class="w-rd-btn" id="w-rd-req">+ Request</button></div></div>';
+
+    D.getElementById('w-rd-tune').onclick=function(){
+      if(!tunedIn){
+        D.querySelectorAll('audio').forEach(function(a){if(a!==rAud&&!a.paused)try{a.pause();}catch(e){}});
+        tunedIn=true;lastUid='';api('ping');
+      }else{
+        tunedIn=false;rAud.pause();api('leave');renderBar();
+      }
+    };
+    D.getElementById('w-rd-skip').onclick=function(){api('vote_skip');};
+    D.getElementById('w-rd-req').onclick=function(){
+      D.getElementById('w-rd-q').value='';
+      renderModalList('');
+      modal.classList.add('open');
+    };
+  }
+
+  setInterval(function(){mountBar();renderBar();},1000);
+  setInterval(function(){api('ping');},5000);
+  setTimeout(function(){api('ping');},800);
+})();
+/*WRLDIFY_RADIO_END*/
