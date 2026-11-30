@@ -2982,6 +2982,7 @@ var lh=$$("h1,h2,p").find(function(h){var t=(h.textContent||"").trim().toLowerCa
 })();
 /*WRLDIFY_FAILOVER_END*/
 
+
 /*WRLDIFY_SETTINGS_LAUNCHER_START*/
 (function(){
   if(window.__wSettingsLauncher)return;
@@ -3000,6 +3001,8 @@ var lh=$$("h1,h2,p").find(function(h){var t=(h.textContent||"").trim().toLowerCa
     if(W.innerWidth>=768){
       var mobG=D.getElementById('w-mob-gear-btn');
       if(mobG)mobG.remove();
+      var mobW=D.getElementById('w-mob-lib-wp');
+      if(mobW)mobW.remove();
 
       if(!D.getElementById('w-desk-gear-btn')){
         var g=D.createElement('button');
@@ -3008,7 +3011,7 @@ var lh=$$("h1,h2,p").find(function(h){var t=(h.textContent||"").trim().toLowerCa
         g.title='Settings & Wallpaper (Ctrl+,)';
         g.setAttribute('aria-label','Settings and Wallpaper');
         g.innerHTML=GEAR_SVG;
-        g.style.cssText='display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;border-radius:999px;border:1px solid rgba(255,255,255,0.16);background:rgba(28,28,34,0.88);color:#fff;cursor:pointer;z-index:2147483645;flex-shrink:0;backdrop-filter:blur(12px);';
+        g.style.cssText='display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;border-radius:999px;border:1px solid rgba(255,255,255,0.18);background:rgba(28,28,34,0.9);color:#fff;cursor:pointer;z-index:2147483645;flex-shrink:0;backdrop-filter:blur(12px);';
         g.onclick=openSettings;
 
         var placed=false;
@@ -3030,7 +3033,7 @@ var lh=$$("h1,h2,p").find(function(h){var t=(h.textContent||"").trim().toLowerCa
         if(!placed){
           g.style.position='fixed';
           g.style.top='11px';
-          g.style.right='168px';
+          g.style.right='130px';
           D.body.appendChild(g);
         }
       }
@@ -3068,9 +3071,36 @@ var lh=$$("h1,h2,p").find(function(h){var t=(h.textContent||"").trim().toLowerCa
         mg.title='Settings & Wallpaper';
         mg.setAttribute('aria-label','Settings and Wallpaper');
         mg.innerHTML=GEAR_SVG;
-        mg.style.cssText='position:fixed;top:12px;right:14px;width:36px;height:36px;border-radius:999px;border:1px solid rgba(255,255,255,0.18);background:rgba(24,24,30,0.85);color:#fff;display:flex;align-items:center;justify-content:center;z-index:2147483645;backdrop-filter:blur(12px);cursor:pointer;';
+        mg.style.cssText='position:fixed;top:14px;right:14px;width:38px;height:38px;border-radius:999px;border:1px solid rgba(255,255,255,0.2);background:rgba(24,24,30,0.88);color:#fff;display:flex;align-items:center;justify-content:center;z-index:2147483645;backdrop-filter:blur(12px);cursor:pointer;';
         mg.onclick=openSettings;
         D.body.appendChild(mg);
+      }
+
+      if(!D.getElementById('w-mob-lib-wp')){
+        var hdrs=D.querySelectorAll('h1,h2');
+        for(var j=0;j<hdrs.length;j++){
+          var h=hdrs[j];
+          if((h.textContent||'').trim()!=='Your Library')continue;
+          var hr=h.getBoundingClientRect();
+          if(hr.width<=0||hr.height<=0||hr.top>260)continue;
+          var box=h.parentElement&&h.parentElement.parentElement?h.parentElement.parentElement:h.parentElement;
+          if(box){
+            box.style.display='flex';
+            box.style.alignItems='center';
+            box.style.justifyContent='space-between';
+            box.style.flexWrap='wrap';
+            box.style.gap='10px';
+            var mb=D.createElement('button');
+            mb.id='w-mob-lib-wp';
+            mb.type='button';
+            mb.className='w-wp-lib-btn';
+            mb.textContent='Wallpaper';
+            mb.style.cssText='margin-left:auto;padding:7px 14px;border-radius:999px;border:1px solid rgba(168,85,247,0.45);background:rgba(168,85,247,0.22);color:#e9d5ff;font-size:12px;font-weight:600;cursor:pointer;';
+            mb.onclick=openSettings;
+            box.appendChild(mb);
+            break;
+          }
+        }
       }
     }
   }
@@ -3078,7 +3108,7 @@ var lh=$$("h1,h2,p").find(function(h){var t=(h.textContent||"").trim().toLowerCa
   D.addEventListener('keydown',function(e){
     if((e.ctrlKey||e.metaKey)&&e.key===',')openSettings(e);
   });
-  setInterval(ensureLaunchers,1000);
+  setInterval(ensureLaunchers,800);
   if(D.readyState==='loading')D.addEventListener('DOMContentLoaded',ensureLaunchers);
   else ensureLaunchers();
 })();
