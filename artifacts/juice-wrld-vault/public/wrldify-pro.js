@@ -1085,7 +1085,7 @@ var lh=$$("h1,h2,p").find(function(h){var t=(h.textContent||"").trim().toLowerCa
     '.w-wp-lib-btn span{width:6px;height:6px;border-radius:50%;background:#1db954;display:inline-block}',
     '#w-wp-desk-gear{display:none;align-items:center;justify-content:center;width:34px;height:34px;border-radius:9999px;border:1px solid rgba(255,255,255,0.16);background:rgba(255,255,255,0.09);color:#fff;cursor:pointer;margin-right:8px;flex-shrink:0;transition:background 0.15s,transform 0.15s}',
     '#w-wp-desk-gear:hover{background:rgba(255,255,255,0.18);transform:scale(1.04)}',
-    '#w-wp-desk-gear.w-gear-float{position:fixed;top:12px;right:155px;z-index:2147483645;margin-right:0}',
+    '#w-wp-desk-gear.w-gear-float{position:fixed;top:12px;right:155px;z-index:950;margin-right:0}',
     '@media(min-width:768px){#w-wp-desk-gear{display:inline-flex}}',
     '#w-wp-pill{position:fixed;top:14px;right:14px;z-index:2147483646;display:none;align-items:center;gap:6px;padding:9px 14px;border-radius:999px;border:1px solid rgba(255,255,255,0.2);background:rgba(18,18,22,0.95);color:#fff;font-family:inherit;font-size:13px;font-weight:700;box-shadow:0 6px 22px rgba(0,0,0,0.55);cursor:pointer}',
     '#w-wp-pill span{width:8px;height:8px;border-radius:50%;background:#1db954;display:inline-block}',
@@ -1283,6 +1283,7 @@ var lh=$$("h1,h2,p").find(function(h){var t=(h.textContent||"").trim().toLowerCa
   fInp.onchange=function(){if(fInp.files&&fInp.files[0])saveBlob(fInp.files[0]);fInp.value=''};
   D.body.appendChild(fInp);
 
+  window.__wOpenWpModal = function(e){ return openWpModal(e); };
   function openWpModal(e){
     if(e){e.preventDefault();e.stopPropagation();}
     modalOpen=true;
@@ -1347,7 +1348,6 @@ var lh=$$("h1,h2,p").find(function(h){var t=(h.textContent||"").trim().toLowerCa
   pill.innerHTML='<span></span>Wallpaper';
   pill.onclick=openWpModal;
   D.body.appendChild(pill);
-  setInterval(placeDesktopGear,1200);D.addEventListener('keydown',function(e){if((e.ctrlKey||e.metaKey)&&e.key===','){openWpModal(e);}});
 
   var ov=D.createElement('div');
   ov.id='w-wp-ov';
@@ -1545,26 +1545,8 @@ var lh=$$("h1,h2,p").find(function(h){var t=(h.textContent||"").trim().toLowerCa
   }
 
   function injectLibraryBtn(){
-    W.__wOpenWpModal=openWpModal;
     if(W.innerWidth>=768)return;
     if(D.querySelector('.w-wp-lib-btn'))return;
-    var hdrs=D.querySelectorAll('h1,h2');
-    for(var j=0;j<hdrs.length;j++){
-      var h=hdrs[j];
-      if((h.textContent||'').trim()!=='Your Library')continue;
-      var hr=h.getBoundingClientRect();
-      if(hr.width<=0||hr.height<=0||hr.top>260)continue;
-      var box=h.parentElement&&h.parentElement.parentElement?h.parentElement.parentElement:h.parentElement;
-      if(!box)continue;
-      box.style.display='flex';box.style.alignItems='center';box.style.justifyContent='space-between';box.style.flexWrap='wrap';box.style.gap='10px';
-      var mb=D.createElement('button');
-      mb.type='button';mb.className='w-wp-lib-btn';mb.style.marginLeft='auto';
-      mb.innerHTML='<span></span>Wallpaper';
-      mb.onclick=openWpModal;
-      box.appendChild(mb);
-      return;
-    }
-
     var els=D.querySelectorAll('button,a,[role="button"],div,span');
     for(var i=0;i<els.length;i++){
       var b=els[i];
@@ -2982,13 +2964,12 @@ var lh=$$("h1,h2,p").find(function(h){var t=(h.textContent||"").trim().toLowerCa
 })();
 /*WRLDIFY_FAILOVER_END*/
 
-
 /*WRLDIFY_SETTINGS_LAUNCHER_START*/
 (function(){
   if(window.__wSettingsLauncher)return;
   window.__wSettingsLauncher=true;
   var D=document,W=window;
-  var GEAR_SVG='<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>';
+  var GEAR_SVG='<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>';
 
   function openSettings(e){
     if(e){e.preventDefault();e.stopPropagation();}
@@ -2998,44 +2979,39 @@ var lh=$$("h1,h2,p").find(function(h){var t=(h.textContent||"").trim().toLowerCa
   }
 
   function ensureLaunchers(){
+    if(!D.body)return;
     if(W.innerWidth>=768){
       var mobG=D.getElementById('w-mob-gear-btn');
       if(mobG)mobG.remove();
       var mobW=D.getElementById('w-mob-lib-wp');
       if(mobW)mobW.remove();
 
-      if(!D.getElementById('w-desk-gear-btn')){
-        var g=D.createElement('button');
+      var g=D.getElementById('w-desk-gear-btn');
+      if(!g){
+        g=D.createElement('button');
         g.id='w-desk-gear-btn';
         g.type='button';
         g.title='Settings & Wallpaper (Ctrl+,)';
         g.setAttribute('aria-label','Settings and Wallpaper');
         g.innerHTML=GEAR_SVG;
-        g.style.cssText='display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;border-radius:999px;border:1px solid rgba(255,255,255,0.18);background:rgba(28,28,34,0.9);color:#fff;cursor:pointer;z-index:2147483645;flex-shrink:0;backdrop-filter:blur(12px);';
+        g.style.cssText='position:fixed;top:12px;right:126px;width:36px;height:36px;border-radius:999px;border:1px solid rgba(255,255,255,0.2);background:rgba(28,28,34,0.92);color:#fff;display:flex;align-items:center;justify-content:center;cursor:pointer;z-index:2147483646;backdrop-filter:blur(12px);';
         g.onclick=openSettings;
+        D.body.appendChild(g);
+      }
 
-        var placed=false;
-        var btns=D.querySelectorAll('button,a,[role="button"]');
-        for(var i=0;i<btns.length;i++){
-          var el=btns[i];
-          var r=el.getBoundingClientRect();
-          if(r.width<=0||r.height<=0||r.top>72||r.left<W.innerWidth*0.6)continue;
-          var txt=(el.textContent||'').trim();
-          if(txt&&txt!=='Get App'&&el.parentElement){
-            el.parentElement.style.display='flex';
-            el.parentElement.style.alignItems='center';
-            el.parentElement.style.gap='8px';
-            el.parentElement.insertBefore(g,el);
-            placed=true;
-            break;
-          }
+      var acctBtn=null;
+      var btns=D.querySelectorAll('button,a,[role="button"]');
+      for(var i=0;i<btns.length;i++){
+        var el=btns[i];
+        if(el.id==='w-desk-gear-btn')continue;
+        var r=el.getBoundingClientRect();
+        if(r.width>30&&r.height>20&&r.top>=0&&r.top<70&&r.right>W.innerWidth-160){
+          if(!acctBtn||r.left<acctBtn.left)acctBtn=r;
         }
-        if(!placed){
-          g.style.position='fixed';
-          g.style.top='11px';
-          g.style.right='130px';
-          D.body.appendChild(g);
-        }
+      }
+      if(acctBtn){
+        g.style.right=Math.max(115,Math.round(W.innerWidth-acctBtn.left+10))+'px';
+        g.style.top=Math.max(8,Math.round(acctBtn.top+(acctBtn.height-36)/2))+'px';
       }
 
       if(!D.getElementById('w-desk-lib-wp')){
@@ -3044,13 +3020,13 @@ var lh=$$("h1,h2,p").find(function(h){var t=(h.textContent||"").trim().toLowerCa
           var c=chips[k];
           if((c.textContent||'').trim()!=='Eras')continue;
           var cr=c.getBoundingClientRect();
-          if(cr.width<=0||cr.height<=0||cr.left>320||cr.top>220)continue;
+          if(cr.width<=0||cr.height<=0||cr.left>340||cr.top>240)continue;
           if(c.parentElement){
             var wp=D.createElement('button');
             wp.id='w-desk-lib-wp';
             wp.type='button';
             wp.textContent='Wallpaper';
-            wp.style.cssText='padding:6px 12px;border-radius:999px;border:1px solid rgba(168,85,247,0.45);background:rgba(168,85,247,0.2);color:#e9d5ff;font-size:12px;font-weight:600;cursor:pointer;white-space:nowrap;';
+            wp.style.cssText='padding:6px 12px;border-radius:999px;border:1px solid rgba(168,85,247,0.5);background:rgba(168,85,247,0.22);color:#e9d5ff;font-size:12px;font-weight:600;cursor:pointer;white-space:nowrap;';
             wp.onclick=openSettings;
             c.parentElement.style.flexWrap='wrap';
             c.parentElement.appendChild(wp);
@@ -3071,7 +3047,7 @@ var lh=$$("h1,h2,p").find(function(h){var t=(h.textContent||"").trim().toLowerCa
         mg.title='Settings & Wallpaper';
         mg.setAttribute('aria-label','Settings and Wallpaper');
         mg.innerHTML=GEAR_SVG;
-        mg.style.cssText='position:fixed;top:14px;right:14px;width:38px;height:38px;border-radius:999px;border:1px solid rgba(255,255,255,0.2);background:rgba(24,24,30,0.88);color:#fff;display:flex;align-items:center;justify-content:center;z-index:2147483645;backdrop-filter:blur(12px);cursor:pointer;';
+        mg.style.cssText='position:fixed;top:14px;right:14px;width:38px;height:38px;border-radius:999px;border:1px solid rgba(255,255,255,0.22);background:rgba(24,24,30,0.9);color:#fff;display:flex;align-items:center;justify-content:center;z-index:2147483646;backdrop-filter:blur(12px);cursor:pointer;';
         mg.onclick=openSettings;
         D.body.appendChild(mg);
       }
@@ -3095,7 +3071,7 @@ var lh=$$("h1,h2,p").find(function(h){var t=(h.textContent||"").trim().toLowerCa
             mb.type='button';
             mb.className='w-wp-lib-btn';
             mb.textContent='Wallpaper';
-            mb.style.cssText='margin-left:auto;padding:7px 14px;border-radius:999px;border:1px solid rgba(168,85,247,0.45);background:rgba(168,85,247,0.22);color:#e9d5ff;font-size:12px;font-weight:600;cursor:pointer;';
+            mb.style.cssText='margin-left:auto;padding:7px 14px;border-radius:999px;border:1px solid rgba(168,85,247,0.5);background:rgba(168,85,247,0.24);color:#e9d5ff;font-size:12px;font-weight:600;cursor:pointer;';
             mb.onclick=openSettings;
             box.appendChild(mb);
             break;
@@ -3108,7 +3084,7 @@ var lh=$$("h1,h2,p").find(function(h){var t=(h.textContent||"").trim().toLowerCa
   D.addEventListener('keydown',function(e){
     if((e.ctrlKey||e.metaKey)&&e.key===',')openSettings(e);
   });
-  setInterval(ensureLaunchers,800);
+  setInterval(ensureLaunchers,700);
   if(D.readyState==='loading')D.addEventListener('DOMContentLoaded',ensureLaunchers);
   else ensureLaunchers();
 })();
