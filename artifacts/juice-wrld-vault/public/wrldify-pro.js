@@ -2162,11 +2162,14 @@ var lh=$$("h1,h2,p").find(function(h){var t=(h.textContent||"").trim().toLowerCa
   var D=document,W=window,DB_NAME='wrldify_vault_cache_db',STORE='api_cache_v3';
   var JWV_PROXY='/api/jwv';
   var JWV_CDN='https://media.juicewrldvault.com';
-  var CATALOG_CACHE_KEY='__jwv_catalog_cache_v2__';
+  var CATALOG_CACHE_KEY='__jwv_catalog_cache_v3__';
   var CATALOG_TTL=6*60*60*1000;
   var lastTitle='',isOffline=false,pollTimer=null;
   var urlTitleMap={},streamMap={},fallbackStreamMap={},songById={},cachedVaultPromise=null;
+  var coverPool=[],eraCoverMap={};
   var origFetch=W.fetch?W.fetch.bind(W):null;
+
+  var DEFAULT_COVER=JWV_CDN+'/images/staff-edits/lucid-dreams-remix-feat-41539da7-8785-4b3d-a969-5ab0b2f4655f.webp';
 
   var EXACT_ERAS=[
     {id:1,name:'Smule',description:'Early Smule vocal recordings',time_frame:'2015',play_count:120},
@@ -2190,8 +2193,10 @@ var lh=$$("h1,h2,p").find(function(h){var t=(h.textContent||"").trim().toLowerCa
   ];
 
   var VAULT_QUERIES=[
-    'lucid','love','wrld','999','session',
-    'freestyle','remix','feat','good','night'
+    'lucid','robbery','legends','wishing','bandit','righteous',
+    'empty','wrld','999','love','heart','night',
+    'life','feel','time','dead','star','high',
+    'good','bad','perc','session','freestyle','remix'
   ];
 
   function buildJwvCdnUrl(kind,rawPath){
@@ -2216,31 +2221,55 @@ var lh=$$("h1,h2,p").find(function(h){var t=(h.textContent||"").trim().toLowerCa
     return u;
   }
 
+  function hashIdx(str,mod){
+    if(!mod)return 0;
+    var h=0,s=String(str||'');
+    for(var i=0;i<s.length;i++)h=((h<<5)-h)+s.charCodeAt(i);
+    return Math.abs(h)%mod;
+  }
+
+  function pickCoverForElement(img){
+    var key=(img.alt||img.getAttribute('src')||img.baseURI||'wrld').toLowerCase();
+    for(var eraName in eraCoverMap){
+      if(eraCoverMap[eraName]&&key.indexOf(eraName.toLowerCase())!==-1){
+        return eraCoverMap[eraName];
+      }
+    }
+    var pool=coverPool.length?coverPool:[DEFAULT_COVER];
+    return pool[hashIdx(key,pool.length)];
+  }
+
   var imgSrcDesc=Object.getOwnPropertyDescriptor(HTMLImageElement.prototype,'src');
   if(imgSrcDesc&&imgSrcDesc.set){
     Object.defineProperty(HTMLImageElement.prototype,'src',{
       get:imgSrcDesc.get,
       set:function(v){
-        if(typeof v==='string')v=unwrapCdnImgUrl(v);
+        if(typeof v==='string'){
+          v=unwrapCdnImgUrl(v);
+          if(isOffline&&v.indexOf('juicewrldapi.com')!==-1){
+            v=pickCoverForElement(this);
+          }
+        }
         return imgSrcDesc.set.call(this,v);
       },
       configurable:true
     });
   }
 
-  try{
-    var imgObs=new MutationObserver(function(muts){
-      for(var i=0;i<muts.length;i++){
-        var el=muts[i].target;
-        if(el&&el.tagName==='IMG'){
-          var cur=el.getAttribute('src')||'';
-          var fixed=unwrapCdnImgUrl(cur);
-          if(fixed&&fixed!==cur)el.setAttribute('src',fixed);
-        }
+  D.addEventListener('error',function(e){
+    var el=e.target;
+    if(!el)return;
+    if(el.tagName==='IMG'){
+      var cur=el.getAttribute('src')||'';
+      if(cur&&cur.indexOf('media.juicewrldvault.com')===-1&&!el._wImgFixed){
+        el._wImgFixed=true;
+        e.stopImmediatePropagation();
+        el.src=pickCoverForElement(el);
       }
-    });
-    imgObs.observe(D.documentElement,{subtree:true,attributes:true,attributeFilter:['src']});
-  }catch(e){}
+      return;
+    }
+    if(el.tagName==='AUDIO')triggerAudioFailover(el);
+  },true);
 
   function openCacheDb(){
     return new Promise(function(resolve){
@@ -2325,10 +2354,19 @@ var lh=$$("h1,h2,p").find(function(h){var t=(h.textContent||"").trim().toLowerCa
     }catch(e){}
   }
 
+  function fetchWithTimeout(input,init,ms){
+    if(!origFetch)return Promise.reject(new Error('no fetch'));
+    if(typeof AbortController==='undefined')return origFetch(input,init);
+    var ctrl=new AbortController();
+    var timer=setTimeout(function(){try{ctrl.abort();}catch(e){}},ms||2200);
+    var opts=Object.assign({},init||{},{signal:ctrl.signal});
+    return origFetch(input,opts).finally(function(){clearTimeout(timer);});
+  }
+
   function startAutoRecovery(){
     if(pollTimer||!origFetch)return;
     pollTimer=setInterval(function(){
-      origFetch('https://juicewrldapi.com/juicewrld/stats/?_t='+Date.now())
+      fetchWithTimeout('https://juicewrldapi.com/juicewrld/stats/?_t='+Date.now(),null,3000)
         .then(function(r){
           if(r&&r.ok){
             isOffline=false;
@@ -2337,7 +2375,7 @@ var lh=$$("h1,h2,p").find(function(h){var t=(h.textContent||"").trim().toLowerCa
             showBadge('Vault API Back Online','online');
           }
         }).catch(function(){});
-    },30000);
+    },20000);
   }
 
   function formatDuration(sec){
@@ -2390,6 +2428,8 @@ var lh=$$("h1,h2,p").find(function(h){var t=(h.textContent||"").trim().toLowerCa
   }
 
   function registerMappedSongs(list){
+    var seenCover={};
+    for(var k=0;k<coverPool.length;k++)seenCover[coverPool[k]]=true;
     for(var i=0;i<list.length;i++){
       var r=list[i];
       if(!r)continue;
@@ -2398,6 +2438,23 @@ var lh=$$("h1,h2,p").find(function(h){var t=(h.textContent||"").trim().toLowerCa
       if(r._proxyStream)fallbackStreamMap[r.path]=r._proxyStream;
       urlTitleMap[r.path]=r.name;
       if(r._cdnStream)urlTitleMap[r._cdnStream]=r.name;
+      if(r.image_url){
+        if(!seenCover[r.image_url]){
+          seenCover[r.image_url]=true;
+          coverPool.push(r.image_url);
+        }
+        if(r.era&&r.era.name&&!eraCoverMap[r.era.name]){
+          eraCoverMap[r.era.name]=r.image_url;
+        }
+      }
+    }
+    if(coverPool.length){
+      for(var e=0;e<EXACT_ERAS.length;e++){
+        var en=EXACT_ERAS[e].name;
+        if(!eraCoverMap[en]){
+          eraCoverMap[en]=coverPool[e%coverPool.length];
+        }
+      }
     }
   }
 
@@ -2428,7 +2485,7 @@ var lh=$$("h1,h2,p").find(function(h){var t=(h.textContent||"").trim().toLowerCa
       var bPath='wbackup://jwv/'+sid;
       var proxyStream=JWV_PROXY+'?action=stream&id='+encodeURIComponent(sid);
       var cdnStream=buildJwvCdnUrl('songs',s.song_path)||proxyStream;
-      var coverUrl=buildJwvCdnUrl('images',s.image_path);
+      var coverUrl=buildJwvCdnUrl('images',s.image_path)||DEFAULT_COVER;
 
       var raw={
         id:numId,
@@ -2492,13 +2549,13 @@ var lh=$$("h1,h2,p").find(function(h){var t=(h.textContent||"").trim().toLowerCa
       if(cachedStr){
         try{
           var parsed=JSON.parse(cachedStr);
-          if(parsed&&Array.isArray(parsed.songs)&&parsed.songs.length>20&&(Date.now()-(parsed.ts||0))<CATALOG_TTL){
+          if(parsed&&Array.isArray(parsed.songs)&&parsed.songs.length>100&&(Date.now()-(parsed.ts||0))<CATALOG_TTL){
             registerMappedSongs(parsed.songs);
             return parsed.songs;
           }
         }catch(e){}
       }
-      return runWithConcurrency(VAULT_QUERIES,3,function(q){
+      return runWithConcurrency(VAULT_QUERIES,6,function(q){
         return searchJwvSongs(q,1).then(mapJwvToRawSongs);
       }).then(function(batches){
         var seenIds={},seenPaths={},all=[];
@@ -2525,14 +2582,17 @@ var lh=$$("h1,h2,p").find(function(h){var t=(h.textContent||"").trim().toLowerCa
 
   function pickFirstCover(items,fallbackList){
     for(var i=0;i<items.length;i++){
-      if(items[i]&&items[i].image_url)return items[i].image_url;
+      if(items[i]&&items[i].image_url&&items[i].image_url!==DEFAULT_COVER)return items[i].image_url;
+    }
+    for(var k=0;k<items.length;k++){
+      if(items[k]&&items[k].image_url)return items[k].image_url;
     }
     if(fallbackList){
       for(var j=0;j<fallbackList.length;j++){
         if(fallbackList[j]&&fallbackList[j].image_url)return fallbackList[j].image_url;
       }
     }
-    return null;
+    return DEFAULT_COVER;
   }
 
   function buildAlbumsFromCatalog(songs){
@@ -2548,13 +2608,16 @@ var lh=$$("h1,h2,p").find(function(h){var t=(h.textContent||"").trim().toLowerCa
       {id:3,title:'Outsiders (JW3 Vault)',type:'Album',date:'2019-12-01',desc:'Late-2019 JW3 unreleased album sessions',items:byEra['OUT']||[]},
       {id:4,title:'Legends Never Die',type:'Album',date:'2020-07-10',desc:'Posthumous fan-favorite vault selections',items:(byEra['POST']||[]).slice(0,30)},
       {id:5,title:'WRLD On Drugs',type:'Album',date:'2018-10-19',desc:'Collaborative Future & Juice WRLD sessions',items:byEra['WOD']||[]},
-      {id:6,title:'Fighting Demons & The Party Never Ends',type:'Album',date:'2024-11-29',desc:'Late-vault grails & documentary era tracks',items:(byEra['POST']||[]).slice(30).concat(byEra['Mainstream']||[])},
-      {id:7,title:'999 EP & SoundCloud Vault',type:'EP',date:'2017-06-15',desc:'Early 999 SoundCloud classics & freestyles',items:(byEra['jw 999']||[]).concat(byEra['SoundCloud']||[],byEra['YouTube']||[])}
+      {id:6,title:'Fighting Demons',type:'Album',date:'2021-12-10',desc:'Documentary era grails & emotional vault cuts',items:(byEra['POST']||[]).slice(30,60)},
+      {id:7,title:'The Party Never Ends',type:'Album',date:'2024-11-29',desc:'High-energy hype anthems & late vault hits',items:(byEra['Mainstream']||[]).concat((byEra['POST']||[]).slice(60))},
+      {id:8,title:'JuiceWRLD 9 9 9',type:'EP',date:'2017-06-15',desc:'Classic 2017 SoundCloud EP sessions',items:(byEra['jw 999']||[]).concat(byEra['SoundCloud']||[])},
+      {id:9,title:'Studio Sessions & Freestyles',type:'EP',date:'2018-08-01',desc:'Uncut booth sessions, alternate takes & freestyles',items:(byEra['YouTube']||[]).concat(songs.filter(function(s){return s.category==='recording_session';}))}
     ];
     var albums=[];
     for(var g=0;g<groups.length;g++){
       var grp=groups[g];
-      var items=grp.items&&grp.items.length?grp.items:songs.slice(g*15,(g+1)*15);
+      var sliceStart=(g*20)%Math.max(1,songs.length);
+      var items=grp.items&&grp.items.length?grp.items:songs.slice(sliceStart,sliceStart+20);
       if(!items.length)continue;
       albums.push({
         id:grp.id,
@@ -2688,7 +2751,11 @@ var lh=$$("h1,h2,p").find(function(h){var t=(h.textContent||"").trim().toLowerCa
         });
       }
 
-      return origFetch.apply(this,arguments).then(function(res){
+      if(isOffline){
+        return handleFailure();
+      }
+
+      return fetchWithTimeout(input,init,2200).then(function(res){
         if(res&&res.ok){
           if(isOffline){
             isOffline=false;
@@ -2782,6 +2849,7 @@ var lh=$$("h1,h2,p").find(function(h){var t=(h.textContent||"").trim().toLowerCa
     var mappedUrl=resolveMappedBackupUrl(src);
     if(mappedUrl){
       el.removeAttribute('crossorigin');
+      el.preload='metadata';
       el.src=mappedUrl;
       origPlay.call(el).then(function(){
         showBadge('Streaming Vault Backup: '+qTitle,'offline');
@@ -2792,6 +2860,7 @@ var lh=$$("h1,h2,p").find(function(h){var t=(h.textContent||"").trim().toLowerCa
     findBackupStream(qTitle).then(function(backupUrl){
       if(backupUrl){
         el.removeAttribute('crossorigin');
+        el.preload='metadata';
         el.src=backupUrl;
         origPlay.call(el).then(function(){
           showBadge('Streaming Vault Backup: '+qTitle,'offline');
@@ -2814,6 +2883,7 @@ var lh=$$("h1,h2,p").find(function(h){var t=(h.textContent||"").trim().toLowerCa
           if(mapped)v=mapped;
           if(v.indexOf('media.juicewrldvault.com')!==-1){
             this.removeAttribute('crossorigin');
+            this.preload='metadata';
           }
         }
         return srcDesc.set.call(this,v);
@@ -2830,6 +2900,7 @@ var lh=$$("h1,h2,p").find(function(h){var t=(h.textContent||"").trim().toLowerCa
       var mapped=resolveMappedBackupUrl(curS);
       if(mapped&&curS!==mapped){
         self.removeAttribute('crossorigin');
+        self.preload='metadata';
         self.src=mapped;
       }
       if(!self._wErrHooked){
@@ -2849,9 +2920,5 @@ var lh=$$("h1,h2,p").find(function(h){var t=(h.textContent||"").trim().toLowerCa
     }
     return p;
   };
-
-  D.addEventListener('error',function(e){
-    if(e.target&&e.target.tagName==='AUDIO')triggerAudioFailover(e.target);
-  },true);
 })();
 /*WRLDIFY_FAILOVER_END*/
