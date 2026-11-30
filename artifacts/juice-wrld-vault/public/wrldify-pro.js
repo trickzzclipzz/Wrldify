@@ -1971,3 +1971,212 @@ var lh=$$("h1,h2,p").find(function(h){var t=(h.textContent||"").trim().toLowerCa
   setInterval(function(){injectSettingsUI();placeShelves();hookSearch();},250);
 })();
 /*WRLDIFY_VAULTS_V2_END*/
+
+/*WRLDIFY_VIDEOS_START*/
+(function(){
+  if(window.__wVaultVideos)return;
+  window.__wVaultVideos=true;
+  var D=document,W=window,STORE='wrldify_custom_vids_v1';
+  var BASE_VIDEOS=[
+    {id:'MVAr4hYG7oE',title:'Off The Rip (Studio Session)',cat:'Studio Sessions',sub:'Feb 12, 2019 • Beverly Hills Studio'},
+    {id:'LEsI74jNAVE',title:'Party By Myself (RAW Studio Video)',cat:'Studio Sessions',sub:'ChrisLongFilms • Uncut Studio Footage'},
+    {id:'y-9TG7SRxJI',title:'Time (Studio Session)',cat:'Studio Sessions',sub:'ChrisLongFilms • Encino Studio Vault'},
+    {id:'jUi12pP_NGA',title:'Seezyn Studio Interview & Session',cat:'Studio Sessions',sub:'ChrisLongFilms • Behind The Boards'},
+    {id:'QVK5ea5taNk',title:'Best of Tim Westwood 1-Hour Freestyles',cat:'Freestyles',sub:'TimWestwoodTV • Legendary Vault'},
+    {id:'ySO4m7WNXDY',title:'Funk Flex Freestyle #101',cat:'Freestyles',sub:'HOT 97 • Classic Radio Freestyle'},
+    {id:'WTDuXSyINLo',title:'Funk Flex Freestyle #127',cat:'Freestyles',sub:'HOT 97 • Extended Off-Top'},
+    {id:'t-kwJJl3hB0',title:'Funk Flex Freestyle #134',cat:'Freestyles',sub:'HOT 97 • Studio Session'},
+    {id:'r7xYF-4W8zU',title:'Fire In The Booth (Full EP)',cat:'Freestyles',sub:'Charlie Sloth • BBC Radio 1Xtra'},
+    {id:'wft5qQVL6LI',title:'Eminem Beats Freestyle (Tim Westwood)',cat:'Freestyles',sub:'TimWestwoodTV • Just Lose It Beat'},
+    {id:'mzB1VGEGcSU',title:'Lucid Dreams (Official Music Video)',cat:'Music Videos',sub:'Lyrical Lemonade • Dir. Cole Bennett'},
+    {id:'ffErPokdSWA',title:'Lucid Dreams (Behind The Scenes)',cat:'Music Videos',sub:'Lyrical Lemonade • On-Set Footage'}
+  ];
+
+  function getCustom(){
+    try{return JSON.parse(localStorage.getItem(STORE)||'[]');}catch(e){return[];}
+  }
+  function saveCustom(arr){
+    try{localStorage.setItem(STORE,JSON.stringify(arr));}catch(e){}
+  }
+  function allVideos(){return getCustom().concat(BASE_VIDEOS);}
+  function parseYtId(raw){
+    if(!raw)return '';
+    raw=raw.trim();
+    if(/^[a-zA-Z0-9_-]{11}$/.test(raw))return raw;
+    var m=raw.match(/(?:v=|youtu\.be\/|embed\/|shorts\/)([a-zA-Z0-9_-]{11})/);
+    return m?m[1]:'';
+  }
+  function pauseVaultAudio(){
+    D.querySelectorAll('audio').forEach(function(a){try{if(!a.paused)a.pause();}catch(e){}});
+  }
+
+  var css=D.createElement('style');
+  css.textContent=[
+    '.w-vid-card{position:relative;overflow:hidden;border-radius:10px;min-height:110px;padding:16px;cursor:pointer;background:linear-gradient(135deg,#be185d 0%,#4c0519 100%);display:flex;flex-direction:column;justify-content:space-between;transition:transform .18s ease,filter .18s ease;user-select:none}',
+    '.w-vid-card:hover{transform:translateY(-2px);filter:brightness(1.08)}',
+    '.w-vid-card-title{font-size:18px;font-weight:800;color:#fff;letter-spacing:-0.02em;z-index:2;line-height:1.2}',
+    '.w-vid-card-sub{font-size:11px;font-weight:700;color:rgba(255,255,255,0.78);z-index:2;margin-top:4px}',
+    '.w-vid-card-thumb{position:absolute;right:-8px;bottom:-10px;width:78px;height:78px;border-radius:8px;object-fit:cover;transform:rotate(22deg);box-shadow:0 8px 20px rgba(0,0,0,0.5);pointer-events:none}',
+    '#w-vid-modal{position:fixed;inset:0;z-index:99999;background:rgba(8,8,12,0.84);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);display:none;align-items:center;justify-content:center;padding:14px}',
+    '#w-vid-modal.open{display:flex}',
+    '.w-vid-box{width:100%;max-width:960px;max-height:90vh;background:rgba(20,20,28,0.94);border:1px solid rgba(255,255,255,0.12);border-radius:18px;box-shadow:0 24px 60px rgba(0,0,0,0.7);display:flex;flex-direction:column;overflow:hidden;color:#fff}',
+    '.w-vid-hdr{display:flex;align-items:center;justify-content:space-between;padding:14px 18px;border-bottom:1px solid rgba(255,255,255,0.08);gap:10px}',
+    '.w-vid-close{background:rgba(255,255,255,0.1);border:none;color:#fff;width:32px;height:32px;border-radius:50%;font-size:16px;cursor:pointer}',
+    '.w-vid-body{overflow-y:auto;padding:16px 18px;display:flex;flex-direction:column;gap:14px}',
+    '.w-vid-stage{position:relative;width:100%;aspect-ratio:16/9;background:#000;border-radius:12px;overflow:hidden;border:1px solid rgba(255,255,255,0.1)}',
+    '.w-vid-stage iframe{position:absolute;inset:0;width:100%;height:100%;border:0}',
+    '.w-vid-now{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}',
+    '.w-vid-ytbtn{background:#ff0033;color:#fff;text-decoration:none;font-size:12px;font-weight:700;padding:7px 12px;border-radius:999px;white-space:nowrap}',
+    '.w-vid-tabs{display:flex;gap:8px;flex-wrap:wrap;align-items:center}',
+    '.w-vid-tab{background:rgba(255,255,255,0.08);border:1px solid rgba(255,255,255,0.1);color:#ddd;padding:6px 13px;border-radius:999px;font-size:12px;font-weight:700;cursor:pointer}',
+    '.w-vid-tab.active{background:#fff;color:#111;border-color:#fff}',
+    '.w-vid-search{flex:1;min-width:160px;background:rgba(255,255,255,0.07);border:1px solid rgba(255,255,255,0.12);border-radius:999px;padding:7px 13px;color:#fff;font-size:12px;outline:none}',
+    '.w-vid-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:12px}',
+    '.w-vid-item{background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.08);border-radius:12px;overflow:hidden;cursor:pointer;transition:transform .15s,background .15s}',
+    '.w-vid-item:hover,.w-vid-item.playing{background:rgba(255,255,255,0.13);border-color:#f43f5e;transform:translateY(-2px)}',
+    '.w-vid-thumbwrap{position:relative;aspect-ratio:16/9;background:#111}',
+    '.w-vid-thumbwrap img{width:100%;height:100%;object-fit:cover;display:block}',
+    '.w-vid-badge{position:absolute;bottom:6px;left:6px;background:rgba(0,0,0,0.78);color:#fff;font-size:10px;font-weight:700;padding:2px 7px;border-radius:5px}',
+    '.w-vid-meta{padding:10px}',
+    '.w-vid-ititle{font-size:13px;font-weight:700;color:#fff;line-height:1.3;margin-bottom:3px}',
+    '.w-vid-isub{font-size:11px;color:rgba(255,255,255,0.6)}',
+    '.w-vid-add{display:flex;gap:8px;flex-wrap:wrap;padding-top:8px;border-top:1px solid rgba(255,255,255,0.08)}'
+  ].join('\n');
+  D.head.appendChild(css);
+
+  var modal=D.createElement('div');
+  modal.id='w-vid-modal';
+  modal.innerHTML=[
+    '<div class="w-vid-box">',
+    '  <div class="w-vid-hdr">',
+    '    <div><div style="font-size:16px;font-weight:800">Juice WRLD • Videos &amp; Studio Sessions</div><div style="font-size:11px;color:rgba(255,255,255,0.6)">Freestyles, raw studio footage &amp; official visuals</div></div>',
+    '    <button class="w-vid-close" id="w-vid-close" aria-label="Close">✕</button>',
+    '  </div>',
+    '  <div class="w-vid-body">',
+    '    <div class="w-vid-stage"><iframe id="w-vid-frame" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen></iframe></div>',
+    '    <div class="w-vid-now">',
+    '      <div><div id="w-vid-cur-title" style="font-size:15px;font-weight:800"></div><div id="w-vid-cur-sub" style="font-size:12px;color:rgba(255,255,255,0.65)"></div></div>',
+    '      <a id="w-vid-ytlink" class="w-vid-ytbtn" target="_blank" rel="noopener">Open on YouTube ↗</a>',
+    '    </div>',
+    '    <div class="w-vid-tabs" id="w-vid-tabs">',
+    '      <button class="w-vid-tab active" data-cat="All">All</button>',
+    '      <button class="w-vid-tab" data-cat="Studio Sessions">Studio Sessions</button>',
+    '      <button class="w-vid-tab" data-cat="Freestyles">Freestyles</button>',
+    '      <button class="w-vid-tab" data-cat="Music Videos">Music Videos</button>',
+    '      <input id="w-vid-search" class="w-vid-search" placeholder="Search sessions, freestyles..." />',
+    '    </div>',
+    '    <div class="w-vid-grid" id="w-vid-grid"></div>',
+    '    <div class="w-vid-add">',
+    '      <input id="w-vid-url" class="w-vid-search" placeholder="Paste YouTube URL or ID to save..." />',
+    '      <input id="w-vid-name" class="w-vid-search" placeholder="Title (e.g. Rental Studio Session)" />',
+    '      <button id="w-vid-save" class="w-vid-tab active">+ Add Video</button>',
+    '    </div>',
+    '  </div>',
+    '</div>'
+  ].join('');
+  D.body.appendChild(modal);
+
+  var curCat='All',curQuery='',curId=BASE_VIDEOS[0].id;
+  function playVideo(v){
+    curId=v.id;
+    pauseVaultAudio();
+    D.getElementById('w-vid-frame').src='https://www.youtube-nocookie.com/embed/'+v.id+'?autoplay=1&rel=0';
+    D.getElementById('w-vid-cur-title').textContent=v.title;
+    D.getElementById('w-vid-cur-sub').textContent=v.sub;
+    D.getElementById('w-vid-ytlink').href='https://www.youtube.com/watch?v='+v.id;
+    renderGrid();
+  }
+  function renderGrid(){
+    var grid=D.getElementById('w-vid-grid');
+    if(!grid)return;
+    var q=curQuery.toLowerCase();
+    var list=allVideos().filter(function(v){
+      var okCat=(curCat==='All'||v.cat===curCat);
+      var okQ=(!q||v.title.toLowerCase().indexOf(q)!==-1||v.sub.toLowerCase().indexOf(q)!==-1);
+      return okCat&&okQ;
+    });
+    grid.innerHTML=list.map(function(v){
+      var cls=v.id===curId?'w-vid-item playing':'w-vid-item';
+      return '<div class="'+cls+'" data-vid="'+v.id+'">'+
+        '<div class="w-vid-thumbwrap"><img loading="lazy" src="https://i.ytimg.com/vi/'+v.id+'/hqdefault.jpg" alt=""><span class="w-vid-badge">'+v.cat+'</span></div>'+
+        '<div class="w-vid-meta"><div class="w-vid-ititle">'+v.title+'</div><div class="w-vid-isub">'+v.sub+'</div></div>'+
+      '</div>';
+    }).join('');
+    grid.querySelectorAll('.w-vid-item').forEach(function(el){
+      el.onclick=function(){
+        var found=allVideos().find(function(x){return x.id===el.getAttribute('data-vid');});
+        if(found)playVideo(found);
+      };
+    });
+  }
+  function openTheater(cat){
+    curCat=cat||'All';
+    D.querySelectorAll('#w-vid-tabs .w-vid-tab').forEach(function(b){
+      b.classList.toggle('active',b.getAttribute('data-cat')===curCat);
+    });
+    modal.classList.add('open');
+    var first=allVideos().find(function(v){return curCat==='All'||v.cat===curCat;})||BASE_VIDEOS[0];
+    playVideo(first);
+  }
+  function closeTheater(){
+    modal.classList.remove('open');
+    D.getElementById('w-vid-frame').src='';
+  }
+
+  D.getElementById('w-vid-close').onclick=closeTheater;
+  modal.onclick=function(e){if(e.target===modal)closeTheater();};
+  W.addEventListener('keydown',function(e){if(e.key==='Escape'&&modal.classList.contains('open'))closeTheater();});
+  D.querySelectorAll('#w-vid-tabs .w-vid-tab').forEach(function(b){
+    b.onclick=function(){
+      curCat=b.getAttribute('data-cat');
+      D.querySelectorAll('#w-vid-tabs .w-vid-tab').forEach(function(x){x.classList.toggle('active',x===b);});
+      renderGrid();
+    };
+  });
+  D.getElementById('w-vid-search').oninput=function(e){curQuery=e.target.value||'';renderGrid();};
+  D.getElementById('w-vid-save').onclick=function(){
+    var id=parseYtId(D.getElementById('w-vid-url').value);
+    var title=(D.getElementById('w-vid-name').value||'').trim()||'Custom Juice WRLD Video';
+    if(!id){alert('Paste a valid YouTube video URL or 11-character video ID.');return;}
+    var list=getCustom();
+    list.unshift({id:id,title:title,cat:'Studio Sessions',sub:'Custom Vault Addition'});
+    saveCustom(list);
+    D.getElementById('w-vid-url').value='';
+    D.getElementById('w-vid-name').value='';
+    playVideo(list[0]);
+  };
+
+  function injectCard(){
+    if(D.getElementById('w-browse-videos-card'))return;
+    var headings=D.querySelectorAll('h1,h2,h3,div,span');
+    var browseGrid=null;
+    for(var i=0;i<headings.length;i++){
+      if((headings[i].textContent||'').trim()==='Browse the vault'){
+        var sib=headings[i].nextElementSibling;
+        if(sib&&sib.children&&sib.children.length>=3){browseGrid=sib;break;}
+      }
+    }
+    if(browseGrid){
+      var card=D.createElement('div');
+      card.id='w-browse-videos-card';
+      card.className='w-vid-card';
+      card.innerHTML='<div><div class="w-vid-card-title">Videos &amp; Sessions</div><div class="w-vid-card-sub">Freestyles • Studio • MVs</div></div><img class="w-vid-card-thumb" src="https://i.ytimg.com/vi/MVAr4hYG7oE/hqdefault.jpg" alt="">';
+      card.onclick=function(){openTheater('All');};
+      browseGrid.appendChild(card);
+    }
+    var pills=D.querySelectorAll('button');
+    for(var j=0;j<pills.length;j++){
+      if((pills[j].textContent||'').trim()==='Recording Sessions'&&pills[j].parentElement&&!D.getElementById('w-pill-videos')){
+        var p=pills[j].cloneNode(true);
+        p.id='w-pill-videos';
+        p.textContent='Videos & Sessions';
+        p.onclick=function(e){e.preventDefault();e.stopPropagation();openTheater('All');};
+        pills[j].parentElement.appendChild(p);
+        break;
+      }
+    }
+  }
+  setInterval(injectCard,1200);
+  injectCard();
+})();
+/*WRLDIFY_VIDEOS_END*/
