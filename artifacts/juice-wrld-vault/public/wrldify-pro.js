@@ -1982,41 +1982,60 @@ var lh=$$("h1,h2,p").find(function(h){var t=(h.textContent||"").trim().toLowerCa
 })();
 /*WRLDIFY_VIDEOS_END*/
 
+
 /*WRLDIFY_DIMFIX_START*/
 (function(){
   if(window.__wDimFix)return;
   window.__wDimFix=true;
   var D=document,W=window,KEY='wrldify_wp_v4';
   function getCfg(){try{return JSON.parse(localStorage.getItem(KEY)||'{}');}catch(e){return{};}}
-  function saveDim(v){try{var c=getCfg();c.dim=v;localStorage.setItem(KEY,JSON.stringify(c));}catch(e){}}
+  function saveDim(v){
+    try{
+      var c=getCfg();
+      c.dim=v;
+      if('darkness' in c)c.darkness=v;
+      if('dimPct' in c)c.dimPct=v;
+      localStorage.setItem(KEY,JSON.stringify(c));
+    }catch(e){}
+  }
   function findDimSlider(){
     var sliders=D.querySelectorAll('input[type="range"]');
     for(var i=0;i<sliders.length;i++){
-      var p=sliders[i].parentElement;
-      if(p&&/Darkness\s*Dim/i.test(p.textContent||''))return sliders[i];
-      if(p&&p.parentElement&&/Darkness\s*Dim/i.test(p.parentElement.textContent||''))return sliders[i];
+      var sl=sliders[i];
+      var prev=sl.previousElementSibling;
+      if(prev&&/Darkness\s*Dim/i.test(prev.textContent||''))return sl;
+      var wrap=sl.parentElement;
+      if(wrap&&wrap.querySelectorAll('input[type="range"]').length===1&&/Darkness\s*Dim/i.test(wrap.textContent||''))return sl;
     }
-    return null;
+    return sliders.length>=2?sliders[sliders.length-1]:null;
   }
   function findWallpaperMedia(){
+    var known=D.querySelector('#w-wp-bg,#w-wp-wrap,#w-wp-vid,#w-wp-img,[id*="wp-bg"],[id*="wp-wrap"]');
+    if(known)return known;
     var els=D.querySelectorAll('video,img,div');
+    var best=null,bestArea=0;
     for(var i=0;i<els.length;i++){
       var el=els[i];
-      if(el.id==='w-wp-dim-fix'||el.closest('#root')||el.closest('#w-vid-modal'))continue;
+      if(el.id==='w-wp-dim-fix'||el.id==='root'||el.closest('#w-vid-modal'))continue;
+      if(el.closest('#root')&&el.tagName==='DIV'&&!el.style.backgroundImage)continue;
       var st=W.getComputedStyle(el);
-      if(st.position==='fixed'&&st.display!=='none'&&st.visibility!=='hidden'&&parseFloat(st.opacity||'1')>0){
+      if((st.position==='fixed'||st.position==='absolute')&&st.display!=='none'&&st.visibility!=='hidden'&&parseFloat(st.opacity||'1')>0){
+        if(el.tagName==='DIV'&&(st.backgroundImage==='none'||!st.backgroundImage))continue;
         var r=el.getBoundingClientRect();
-        if(r.width>=W.innerWidth*0.9&&r.height>=W.innerHeight*0.9)return el;
+        var area=r.width*r.height;
+        if(r.width>=W.innerWidth*0.85&&r.height>=W.innerHeight*0.85&&area>=bestArea){
+          best=el;bestArea=area;
+        }
       }
     }
-    return null;
+    return best;
   }
   function syncDim(){
     var sl=findDimSlider();
     var cfg=getCfg();
-    var raw=sl?Number(sl.value):(cfg.dim!==undefined?Number(cfg.dim):(cfg.darkness!==undefined?Number(cfg.darkness):38));
+    var raw=sl?Number(sl.value):(cfg.dim!==undefined?Number(cfg.dim):(cfg.darkness!==undefined?Number(cfg.darkness):(cfg.dimPct!==undefined?Number(cfg.dimPct):38)));
     if(isNaN(raw))raw=38;
-    var alpha=raw>1?Math.min(1,Math.max(0,raw/100)):Math.min(1,Math.max(0,raw));
+    var alpha=raw>1?Math.min(0.95,Math.max(0,raw/100)):Math.min(0.95,Math.max(0,raw));
     var wp=findWallpaperMedia();
     var ov=D.getElementById('w-wp-dim-fix');
     if(!wp||cfg.enabled===false||cfg.on===false){
@@ -2026,7 +2045,7 @@ var lh=$$("h1,h2,p").find(function(h){var t=(h.textContent||"").trim().toLowerCa
     if(!ov){
       ov=D.createElement('div');
       ov.id='w-wp-dim-fix';
-      ov.style.cssText='position:fixed;inset:0;pointer-events:none;background:#000;transform:translateZ(0);transition:opacity .08s linear';
+      ov.style.cssText='position:fixed;inset:0;pointer-events:none;background:#000;transform:translateZ(0);transition:opacity .06s linear';
     }
     var z=W.getComputedStyle(wp).zIndex;
     ov.style.zIndex=(z&&z!=='auto')?z:'0';
@@ -2040,8 +2059,14 @@ var lh=$$("h1,h2,p").find(function(h){var t=(h.textContent||"").trim().toLowerCa
       if(sl===e.target){saveDim(Number(sl.value));syncDim();}
     }
   },true);
+  D.addEventListener('change',function(e){
+    if(e.target&&e.target.type==='range'){
+      var sl=findDimSlider();
+      if(sl===e.target){saveDim(Number(sl.value));syncDim();}
+    }
+  },true);
   D.addEventListener('click',function(){setTimeout(syncDim,40);},true);
-  setInterval(syncDim,300);
+  setInterval(syncDim,250);
   syncDim();
 })();
 /*WRLDIFY_DIMFIX_END*/
