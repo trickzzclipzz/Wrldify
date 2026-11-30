@@ -2100,12 +2100,13 @@ var lh=$$("h1,h2,p").find(function(h){var t=(h.textContent||"").trim().toLowerCa
 })();
 /*WRLDIFY_VIDSCROLL_END*/
 
+
 /*WRLDIFY_FAILOVER_START*/
 (function(){
   if(window.__wApiFailover)return;
   window.__wApiFailover=true;
   var D=document,W=window,DB_NAME='wrldify_vault_cache_db',STORE='api_cache';
-  var lastTitle='',lastFailSrc='',ytFallbackEl=null;
+  var lastTitle='',lastFailSrc='',ytFallbackEl=null,isOffline=false,pollTimer=null;
   var AUDIUS_HOSTS=['https://api.audius.co','https://discoveryprovider.audius.co','https://discoveryprovider2.audius.co'];
 
   function openCacheDB(){
@@ -2147,7 +2148,7 @@ var lh=$$("h1,h2,p").find(function(h){var t=(h.textContent||"").trim().toLowerCa
     });
   }
 
-  function showBadge(msg,isBackup){
+  function showBadge(msg,state){
     var b=D.getElementById('w-failover-badge');
     if(!b){
       b=D.createElement('div');
@@ -2156,11 +2157,40 @@ var lh=$$("h1,h2,p").find(function(h){var t=(h.textContent||"").trim().toLowerCa
       b.onclick=function(){b.style.display='none';};
       D.body.appendChild(b);
     }
-    b.style.borderColor=isBackup?'rgba(245,158,11,0.7)':'rgba(29,185,84,0.7)';
+    b.style.borderColor=(state==='online')?'rgba(29,185,84,0.85)':'rgba(245,158,11,0.75)';
     b.textContent=msg;
     b.style.display='block';
     clearTimeout(b._t);
-    b._t=setTimeout(function(){b.style.display='none';},6500);
+    b._t=setTimeout(function(){b.style.display='none';},7000);
+  }
+
+  function clickRetryButtons(){
+    var btns=D.querySelectorAll('button');
+    for(var i=0;i<btns.length;i++){
+      var txt=(btns[i].innerText||btns[i].textContent||'').trim();
+      if(/^try again$/i.test(txt)){
+        btns[i].click();
+        break;
+      }
+    }
+  }
+
+  var origFetch=W.fetch;
+
+  function startAutoRecovery(){
+    if(pollTimer||!origFetch)return;
+    pollTimer=setInterval(function(){
+      origFetch('https://juicewrldapi.com/juicewrld/stats/?_t='+Date.now())
+        .then(function(r){
+          if(r&&r.ok){
+            clearInterval(pollTimer);
+            pollTimer=null;
+            isOffline=false;
+            showBadge('Vault API Back Online • Restoring Vault...','online');
+            setTimeout(clickRetryButtons,250);
+          }
+        }).catch(function(){});
+    },20000);
   }
 
   function closeYtFallback(){
@@ -2182,7 +2212,6 @@ var lh=$$("h1,h2,p").find(function(h){var t=(h.textContent||"").trim().toLowerCa
     if(x)x.onclick=closeYtFallback;
   }
 
-  var origFetch=W.fetch;
   if(origFetch){
     W.fetch=function(input,init){
       var u=(typeof input==='string')?input:(input&&input.url)||'';
@@ -2190,25 +2219,14 @@ var lh=$$("h1,h2,p").find(function(h){var t=(h.textContent||"").trim().toLowerCa
       if(!isVaultApi)return origFetch.apply(this,arguments);
 
       function handleFailure(origRes,origErr){
+        isOffline=true;
+        startAutoRecovery();
         return idbGet(u).then(function(cached){
           if(cached){
-            showBadge('Vault API Offline (1033) • Loaded IndexedDB Cache',true);
+            showBadge('Vault API Offline • Loaded Cached Catalog','offline');
             return new Response(cached,{status:200,headers:{'Content-Type':'application/json'}});
           }
-          var m=u.match(/[?&](?:search|q)=([^&]+)/i);
-          if(m&&m[1]){
-            return origFetch('/api/fallback?q='+m[1]).then(function(fbRes){
-              if(fbRes&&fbRes.ok){
-                showBadge('Vault API Offline • Using Edge Backup Search',true);
-                return fbRes;
-              }
-              if(origRes)return origRes;
-              throw origErr||new Error('Vault API offline');
-            }).catch(function(){
-              if(origRes)return origRes;
-              throw origErr||new Error('Vault API offline');
-            });
-          }
+          showBadge('Vault API Offline • Auto-Retrying...','offline');
           if(origRes)return origRes;
           throw origErr||new Error('Vault API offline');
         });
@@ -2216,6 +2234,11 @@ var lh=$$("h1,h2,p").find(function(h){var t=(h.textContent||"").trim().toLowerCa
 
       return origFetch.apply(this,arguments).then(function(res){
         if(res&&res.ok){
+          if(isOffline){
+            isOffline=false;
+            if(pollTimer){clearInterval(pollTimer);pollTimer=null;}
+            showBadge('Vault API Back Online','online');
+          }
           res.clone().text().then(function(txt){if(txt)idbPut(u,txt);}).catch(function(){});
           return res;
         }
@@ -2242,17 +2265,7 @@ var lh=$$("h1,h2,p").find(function(h){var t=(h.textContent||"").trim().toLowerCa
     var q=encodeURIComponent('Juice WRLD '+title);
     var idx=0;
     function tryAudius(){
-      if(idx>=AUDIUS_HOSTS.length){
-        return origFetch('/api/fallback?q='+encodeURIComponent(title))
-          .then(function(r){return r.json();})
-          .then(function(j){
-            var arr=(j&&j.results)||[];
-            for(var i=0;i<arr.length;i++){
-              if(arr[i]&&arr[i].stream_url)return arr[i].stream_url;
-            }
-            return null;
-          }).catch(function(){return null;});
-      }
+      if(idx>=AUDIUS_HOSTS.length)return Promise.resolve(null);
       var h=AUDIUS_HOSTS[idx++];
       return origFetch(h+'/v1/tracks/search?query='+q+'&app_name=wrldify')
         .then(function(r){return r.json();})
@@ -2286,6 +2299,8 @@ var lh=$$("h1,h2,p").find(function(h){var t=(h.textContent||"").trim().toLowerCa
     var src=el.currentSrc||el.src||'';
     if(!src||src.indexOf('juicewrldapi.com')===-1||src===lastFailSrc)return;
     lastFailSrc=src;
+    isOffline=true;
+    startAutoRecovery();
     var qTitle=lastTitle;
     if(!qTitle){
       try{
@@ -2294,18 +2309,18 @@ var lh=$$("h1,h2,p").find(function(h){var t=(h.textContent||"").trim().toLowerCa
       }catch(ex){}
     }
     if(!qTitle)return;
-    showBadge('Vault Stream Down • Finding Backup...',true);
+    showBadge('Vault Stream Down • Finding Backup...','offline');
     findBackupStream(qTitle).then(function(backupUrl){
       if(backupUrl){
         closeYtFallback();
         el.src=backupUrl;
         el.play().then(function(){
-          showBadge('Playing Backup Stream: '+qTitle,true);
+          showBadge('Playing Backup Stream: '+qTitle,'offline');
         }).catch(function(){
           openYtFallback(qTitle);
         });
       }else{
-        showBadge('Playing YouTube Backup: '+qTitle,true);
+        showBadge('Playing YouTube Backup: '+qTitle,'offline');
         openYtFallback(qTitle);
       }
     });
