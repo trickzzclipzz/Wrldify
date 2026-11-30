@@ -2160,14 +2160,15 @@ var lh=$$("h1,h2,p").find(function(h){var t=(h.textContent||"").trim().toLowerCa
   if(window.__wApiFailover)return;
   window.__wApiFailover=true;
   var D=document,W=window,DB_NAME='wrldify_vault_cache_db',STORE='api_cache_v3';
-  var lastTitle='',ytFallbackEl=null,isOffline=false,pollTimer=null;
+  var JWV_PROXY='/api/jwv';
+  var lastTitle='',isOffline=false,pollTimer=null;
   var urlTitleMap={},streamMap={},songById={},cachedVaultPromise=null;
-  var AUDIUS_HOSTS=['https://api.audius.co','https://discoveryprovider.audius.co','https://discoveryprovider2.audius.co'];
+  var origFetch=W.fetch?W.fetch.bind(W):null;
 
   var EXACT_ERAS=[
     {id:1,name:'Smule',description:'Early Smule vocal recordings',time_frame:'2015',play_count:120},
     {id:2,name:'jute',description:'JUICED UP THE EP sessions',time_frame:'2016',play_count:180},
-    {id:3,name:'SoundCloud',description:'Early SoundCloud uploads & loosies',time_frame:'2016–2017',play_count:340},
+    {id:3,name:'SoundCloud',description:'Early SoundCloud uploads & loosies',time_frame:'2016-2017',play_count:340},
     {id:4,name:'TTZ',description:'The Twilight Zone EP sessions',time_frame:'2016',play_count:150},
     {id:5,name:'afflictions',description:'Affliction era recordings',time_frame:'2017',play_count:160},
     {id:6,name:'HIH 999',description:'Heartbroken In Hollywood 9 9 9',time_frame:'2017',play_count:220},
@@ -2175,46 +2176,35 @@ var lh=$$("h1,h2,p").find(function(h){var t=(h.textContent||"").trim().toLowerCa
     {id:8,name:'bdm',description:'BINGEDRINKINGMUSIC sessions',time_frame:'2017',play_count:210},
     {id:9,name:'ND',description:"NOTHING'S DIFFERENT </3",time_frame:'2017',play_count:310},
     {id:10,name:'GB&GR',description:'Goodbye & Good Riddance sessions',time_frame:'2018',play_count:980},
-    {id:11,name:'Mainstream',description:'Mainstream Singles & Features',time_frame:'2018–2019',play_count:850},
+    {id:11,name:'Mainstream',description:'Mainstream Singles & Features',time_frame:'2018-2019',play_count:850},
     {id:12,name:"KILL'S WRLD",description:"KILL'S WRLD era sessions",time_frame:'2018',play_count:290},
     {id:13,name:'WOD',description:'WRLD ON DRUGS sessions',time_frame:'2018',play_count:620},
     {id:14,name:'DRFL',description:'Death Race For Love sessions',time_frame:'2019',play_count:940},
     {id:15,name:'DRFL (TV)',description:'Death Race For Love (TV Mixes)',time_frame:'2019',play_count:330},
     {id:16,name:'OUT',description:'Outsiders (JW3) studio sessions',time_frame:'2019',play_count:960},
-    {id:17,name:'POST',description:'Posthumous vault & Legends Never Die',time_frame:'2020–2024',play_count:880},
-    {id:18,name:'YouTube',description:'YouTube freestyles & exclusives',time_frame:'2017–2019',play_count:410}
+    {id:17,name:'POST',description:'Posthumous vault & Legends Never Die',time_frame:'2020-2024',play_count:880},
+    {id:18,name:'YouTube',description:'YouTube freestyles & exclusives',time_frame:'2017-2019',play_count:410}
   ];
 
-  var POPULAR_LIST=[
+  var VAULT_QUERIES=[
     'Lucid Dreams','Robbery','All Girls Are The Same','Wishing Well',
     'Legends','Righteous','Bandit','Armed And Dangerous',
     'Hear Me Calling','Empty','Conversations','Come & Go',
-    'Already Dead','Black & White','Fine China','Smile'
+    'Already Dead','Black & White','Fine China','Smile',
+    'Rental','Starstruck','Cigarettes','Burn',
+    'K Like A Russian','Sometimes','Carry It','Iron On Me',
+    'Biscotti','Chimp','Victorious','Way Too Many',
+    'Good Time','Confide','Red Moonlight','Purple Moncler',
+    'Attachments','Spanglish','Cake','Dirty Soda',
+    'Call Me Whenever','Adore You','Pills In The Regal','Go Pro',
+    'session','freestyle','remix','love'
   ];
 
-  function hashNum(str){
-    var h=2166136261;
-    for(var i=0;i<str.length;i++){
-      h^=str.charCodeAt(i);
-      h=(h*16777619)>>>0;
-    }
-    return (h%89999999)+10000000;
-  }
-
-  function cleanTrackTitle(rawTitle){
-    var t=(rawTitle||'').trim();
-    t=t.replace(/^juice\s*wrld\s*[-–—:|]\s*/i,'');
-    t=t.replace(/\s*[-–—:|]\s*juice\s*wrld$/i,'');
-    t=t.replace(/\s*\((?:official\s*(?:audio|video|music\s*video|lyric\s*video)|unreleased|leak|cdq|hq|prod\.?[^)]*)\)/ig,'');
-    t=t.replace(/\s*\[(?:official\s*(?:audio|video)|unreleased|leak|cdq|hq|prod\.?[^\]]*)\]/ig,'');
-    return t.trim()||rawTitle;
-  }
-
-  function openCacheDB(){
+  function openCacheDb(){
     return new Promise(function(resolve){
       if(!W.indexedDB)return resolve(null);
       try{
-        var req=W.indexedDB.open(DB_NAME,3);
+        var req=indexedDB.open(DB_NAME,2);
         req.onupgradeneeded=function(e){
           var db=e.target.result;
           if(!db.objectStoreNames.contains(STORE))db.createObjectStore(STORE);
@@ -2225,59 +2215,73 @@ var lh=$$("h1,h2,p").find(function(h){var t=(h.textContent||"").trim().toLowerCa
     });
   }
 
-  function idbPut(key,val){
-    openCacheDB().then(function(db){
-      if(!db)return;
-      try{
-        var tx=db.transaction(STORE,'readwrite');
-        tx.objectStore(STORE).put({t:Date.now(),d:val},key);
-      }catch(e){}
-    });
-  }
-
   function idbGet(key){
-    return openCacheDB().then(function(db){
+    return openCacheDb().then(function(db){
       if(!db)return null;
       return new Promise(function(resolve){
         try{
           var tx=db.transaction(STORE,'readonly');
           var req=tx.objectStore(STORE).get(key);
-          req.onsuccess=function(){resolve(req.result?req.result.d:null);};
+          req.onsuccess=function(){
+            var val=req.result||null;
+            if(val&&typeof val==='string'&&val.indexOf('wbackup://audius/')!==-1){
+              idbDel(key);
+              return resolve(null);
+            }
+            resolve(val);
+          };
           req.onerror=function(){resolve(null);};
         }catch(e){resolve(null);}
       });
     });
   }
 
-  function showBadge(msg,state){
-    var b=D.getElementById('w-failover-badge');
-    if(!b){
-      b=D.createElement('div');
-      b.id='w-failover-badge';
-      b.style.cssText='position:fixed;top:12px;left:50%;transform:translateX(-50%);z-index:2147483645;padding:6px 14px;border-radius:999px;font-size:11px;font-weight:800;letter-spacing:0.02em;color:#fff;background:rgba(18,18,26,0.94);border:1px solid rgba(255,255,255,0.18);box-shadow:0 8px 24px rgba(0,0,0,0.45);pointer-events:auto;cursor:pointer;white-space:nowrap';
-      b.onclick=function(){b.style.display='none';};
-      D.body.appendChild(b);
-    }
-    b.style.borderColor=(state==='online')?'rgba(29,185,84,0.85)':'rgba(245,158,11,0.75)';
-    b.textContent=msg;
-    b.style.display='block';
-    clearTimeout(b._t);
-    b._t=setTimeout(function(){b.style.display='none';},7000);
+  function idbPut(key,val){
+    if(!val||typeof val!=='string'||val.indexOf('wbackup://audius/')!==-1)return;
+    openCacheDb().then(function(db){
+      if(!db)return;
+      try{
+        var tx=db.transaction(STORE,'readwrite');
+        tx.objectStore(STORE).put(val,key);
+      }catch(e){}
+    });
   }
 
-  function clickRetryButtons(){
-    var btns=D.querySelectorAll('button');
-    for(var i=0;i<btns.length;i++){
-      var txt=(btns[i].innerText||btns[i].textContent||'').trim();
-      if(/^try again$/i.test(txt)){
-        btns[i].click();
-        return true;
+  function idbDel(key){
+    openCacheDb().then(function(db){
+      if(!db)return;
+      try{
+        var tx=db.transaction(STORE,'readwrite');
+        tx.objectStore(STORE).delete(key);
+      }catch(e){}
+    });
+  }
+
+  function showBadge(msg,mode){
+    try{
+      var el=D.getElementById('w-vault-status-pill');
+      if(!el){
+        el=D.createElement('div');
+        el.id='w-vault-status-pill';
+        el.style.cssText='position:fixed;top:10px;right:14px;z-index:99998;padding:5px 11px;border-radius:999px;font-size:11px;font-weight:600;letter-spacing:0.2px;backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);pointer-events:none;transition:opacity .25s ease;box-shadow:0 4px 14px rgba(0,0,0,0.35);';
+        D.body.appendChild(el);
       }
-    }
-    return false;
+      el.textContent=msg;
+      if(mode==='online'){
+        el.style.background='rgba(29,185,84,0.22)';
+        el.style.border='1px solid rgba(29,185,84,0.5)';
+        el.style.color='#9ef5be';
+        el.style.opacity='1';
+        clearTimeout(el._hideT);
+        el._hideT=setTimeout(function(){el.style.opacity='0';},3500);
+      }else{
+        el.style.background='rgba(168,85,247,0.22)';
+        el.style.border='1px solid rgba(192,132,252,0.45)';
+        el.style.color='#e9d5ff';
+        el.style.opacity='1';
+      }
+    }catch(e){}
   }
-
-  var origFetch=W.fetch;
 
   function startAutoRecovery(){
     if(pollTimer||!origFetch)return;
@@ -2285,51 +2289,114 @@ var lh=$$("h1,h2,p").find(function(h){var t=(h.textContent||"").trim().toLowerCa
       origFetch('https://juicewrldapi.com/juicewrld/stats/?_t='+Date.now())
         .then(function(r){
           if(r&&r.ok){
+            isOffline=false;
             clearInterval(pollTimer);
             pollTimer=null;
-            isOffline=false;
-            cachedVaultPromise=null;
-            showBadge('Vault API Back Online • Restoring Vault...','online');
-            if(!clickRetryButtons())setTimeout(function(){W.location.reload();},900);
+            showBadge('Vault API Back Online','online');
           }
         }).catch(function(){});
-    },20000);
+    },30000);
   }
 
-  function closeYtFallback(){
-    if(ytFallbackEl){ytFallbackEl.remove();ytFallbackEl=null;}
+  function formatDuration(sec){
+    var s=Math.max(0,Math.floor(Number(sec)||0));
+    if(!s)return '3:15';
+    var m=Math.floor(s/60);
+    var r=s%60;
+    return m+':'+(r<10?'0':'')+r;
   }
 
-  function openYtFallback(title){
-    closeYtFallback();
-    ytFallbackEl=D.createElement('div');
-    ytFallbackEl.id='w-yt-fallback';
-    ytFallbackEl.style.cssText='position:fixed;bottom:84px;right:14px;width:290px;background:#14141d;border:1px solid rgba(244,63,94,0.55);border-radius:14px;overflow:hidden;z-index:2147483644;box-shadow:0 14px 34px rgba(0,0,0,0.65)';
-    var q=encodeURIComponent('Juice WRLD '+title+' audio');
-    ytFallbackEl.innerHTML='<div style="display:flex;align-items:center;justify-content:space-between;padding:7px 10px;background:#1d1d29;color:#fff;font-size:11px;font-weight:800">'
-      +'<span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:220px">YT Backup: '+title.replace(/</g,'&lt;')+'</span>'
-      +'<button type="button" id="w-yt-fb-x" style="background:none;border:none;color:#aaa;font-size:15px;cursor:pointer;padding:0 4px">&times;</button></div>'
-      +'<iframe src="https://www.youtube.com/embed?listType=search&list='+q+'&autoplay=1" allow="autoplay;encrypted-media" style="width:100%;height:155px;border:0;display:block"></iframe>';
-    D.body.appendChild(ytFallbackEl);
-    var x=D.getElementById('w-yt-fb-x');
-    if(x)x.onclick=closeYtFallback;
-  }
-
-  function searchAudiusTracks(query,limit){
-    var q=encodeURIComponent(query);
-    var lim=limit||50;
-    var idx=0;
-    function tryHost(){
-      if(idx>=AUDIUS_HOSTS.length)return Promise.resolve([]);
-      var h=AUDIUS_HOSTS[idx++];
-      return origFetch(h+'/v1/tracks/search?query='+q+'&limit='+lim+'&app_name=wrldify')
-        .then(function(r){return r.json();})
-        .then(function(j){
-          var arr=(j&&j.data)||[];
-          return arr.length?arr.map(function(t){t._host=h;return t;}):tryHost();
-        }).catch(function(){return tryHost();});
+  function matchVaultEra(rawEra,title,category){
+    var e=String(rawEra||'').toLowerCase().trim();
+    var t=String(title||'').toLowerCase();
+    if(e){
+      if(e.indexOf('goodbye')!==-1||e==='gb&gr'||e==='gbgr')return EXACT_ERAS[9];
+      if(e.indexOf('tv')!==-1&&e.indexOf('death race')!==-1)return EXACT_ERAS[14];
+      if(e.indexOf('death race')!==-1||e==='drfl')return EXACT_ERAS[13];
+      if(e.indexOf('outsider')!==-1||e.indexOf('jw3')!==-1||e==='out')return EXACT_ERAS[15];
+      if(e.indexOf('wrld on drugs')!==-1||e==='wod')return EXACT_ERAS[12];
+      if(e.indexOf('legends never die')!==-1||e.indexOf('fighting demons')!==-1||e.indexOf('party never ends')!==-1||e.indexOf('post')!==-1)return EXACT_ERAS[16];
+      if(e.indexOf('9 9 9')!==-1||e.indexOf('999')!==-1)return EXACT_ERAS[6];
+      if(e.indexOf('soundcloud')!==-1)return EXACT_ERAS[2];
+      if(e.indexOf('smule')!==-1)return EXACT_ERAS[0];
+      if(e.indexOf('juiced up')!==-1||e==='jute')return EXACT_ERAS[1];
+      if(e.indexOf('twilight')!==-1||e==='ttz')return EXACT_ERAS[3];
+      if(e.indexOf('affliction')!==-1)return EXACT_ERAS[4];
+      if(e.indexOf('heartbroken')!==-1||e.indexOf('hih')!==-1)return EXACT_ERAS[5];
+      if(e.indexOf('binge')!==-1||e==='bdm')return EXACT_ERAS[7];
+      if(e.indexOf('nothing')!==-1||e==='nd')return EXACT_ERAS[8];
+      if(e.indexOf('mainstream')!==-1)return EXACT_ERAS[10];
+      if(e.indexOf('kill')!==-1)return EXACT_ERAS[11];
+      if(e.indexOf('youtube')!==-1)return EXACT_ERAS[17];
+      for(var i=0;i<EXACT_ERAS.length;i++){
+        if(EXACT_ERAS[i].name.toLowerCase()===e)return EXACT_ERAS[i];
+      }
     }
-    return tryHost();
+    if(category==='released')return EXACT_ERAS[9];
+    if(category==='recording_session')return EXACT_ERAS[15];
+    if(t.indexOf('freestyle')!==-1)return EXACT_ERAS[17];
+    return EXACT_ERAS[15];
+  }
+
+  function normalizeCategory(rawCat,title){
+    var c=String(rawCat||'').toLowerCase().trim();
+    var t=String(title||'').toLowerCase();
+    if(c==='released'||c==='official')return 'released';
+    if(c.indexOf('session')!==-1||t.indexOf('session')!==-1||t.indexOf('studio')!==-1)return 'recording_session';
+    if(c==='unsurfaced'||c==='snippet')return 'unsurfaced';
+    return 'unreleased';
+  }
+
+  function searchJwvSongs(query,page){
+    if(!origFetch)return Promise.resolve([]);
+    var q=String(query||'').trim();
+    if(!q)return Promise.resolve([]);
+    var u=JWV_PROXY+'?action=search&q='+encodeURIComponent(q)+'&page='+(page||1);
+    return origFetch(u)
+      .then(function(r){return r&&r.ok?r.json():null;})
+      .then(function(data){
+        return (data&&Array.isArray(data.songs))?data.songs:[];
+      })
+      .catch(function(){return [];});
+  }
+
+  function mapJwvToRawSongs(songs){
+    var mapped=[];
+    for(var i=0;i<songs.length;i++){
+      var s=songs[i];
+      if(!s||!s.id||!(s.title||s.name))continue;
+      var sid=String(s.id);
+      var numId=Number(sid)||Math.abs(sid.split('').reduce(function(a,c){return ((a<<5)-a)+c.charCodeAt(0);},0));
+      var title=String(s.title||s.name).trim();
+      var rawEra=(s.source_metadata&&s.source_metadata.era)||s.era||'';
+      var cat=normalizeCategory(s.source_category||s.category,title);
+      var eraObj=matchVaultEra(rawEra,title,cat);
+      var bPath='wbackup://jwv/'+sid;
+      var streamUrl=JWV_PROXY+'?action=stream&id='+encodeURIComponent(sid);
+
+      streamMap[bPath]=streamUrl;
+      urlTitleMap[bPath]=title;
+      urlTitleMap[streamUrl]=title;
+      if(s.song_path)urlTitleMap[s.song_path]=title;
+
+      var raw={
+        id:numId,
+        name:title,
+        category:cat,
+        era:eraObj,
+        path:bPath,
+        length:s.length||formatDuration(s.duration_seconds),
+        image_url:null,
+        album:rawEra||eraObj.description,
+        credited_artists:s.author||'Juice WRLD',
+        producers:(s.source_metadata&&s.source_metadata.producers)||'',
+        lyrics:s.lyrics||'',
+        synced_lyrics:''
+      };
+      songById[numId]=raw;
+      mapped.push(raw);
+    }
+    return mapped;
   }
 
   function indexSongTitles(txt){
@@ -2347,152 +2414,58 @@ var lh=$$("h1,h2,p").find(function(h){var t=(h.textContent||"").trim().toLowerCa
     }catch(e){}
   }
 
-  function assignEraAndCategory(title,batchIdx,itemIdx){
-    var lower=title.toLowerCase();
-    var era=EXACT_ERAS[(batchIdx*3+itemIdx)%EXACT_ERAS.length];
-    if(/smule/i.test(lower))era=EXACT_ERAS[0];
-    else if(/juiced up|jute/i.test(lower))era=EXACT_ERAS[1];
-    else if(/soundcloud|autograph|moonlight|let me know/i.test(lower))era=EXACT_ERAS[2];
-    else if(/twilight/i.test(lower))era=EXACT_ERAS[3];
-    else if(/affliction/i.test(lower))era=EXACT_ERAS[4];
-    else if(/heartbroken|hollywood/i.test(lower))era=EXACT_ERAS[5];
-    else if(/999/i.test(lower))era=EXACT_ERAS[6];
-    else if(/binge/i.test(lower))era=EXACT_ERAS[7];
-    else if(/nothing's different/i.test(lower))era=EXACT_ERAS[8];
-    else if(/lucid dreams|all girls are the same|lean wit me|wasted|black & white|candles|end of the road|hurt me|i'm still/i.test(lower))era=EXACT_ERAS[9];
-    else if(/bandit|armed and dangerous|legends|rich and blind|graduation/i.test(lower))era=EXACT_ERAS[10];
-    else if(/wrld on drugs|fine china|jet lag|astronauts|hard work/i.test(lower))era=EXACT_ERAS[12];
-    else if(/robbery|empty|maze|fast|hear me calling|syphilis|who shot cupid|flaws|make believe/i.test(lower))era=EXACT_ERAS[13];
-    else if(/outsiders|jw3|way too many|purple moncler|rental|k like a russian|carry it|iron on me/i.test(lower))era=EXACT_ERAS[15];
-    else if(/wishing well|righteous|conversations|come & go|already dead|smile|blood on my jeans|bad energy|man of the year|burn|cigarettes|sometimes/i.test(lower))era=EXACT_ERAS[16];
-    else if(/freestyle|westwood|tim|youtube/i.test(lower))era=EXACT_ERAS[17];
-
-    var cat='unreleased';
-    if(/session|freestyle|westwood|tim|studio|take \d/i.test(lower)){
-      cat='recording_session';
-    }else{
-      var base=title.replace(/\s*([([{}].*)$/,'').trim().toLowerCase();
-      var isPop=false;
-      for(var p=0;p<POPULAR_LIST.length;p++){
-        if(POPULAR_LIST[p].toLowerCase()===base){isPop=true;break;}
-      }
-      if(isPop||batchIdx<=1)cat='released';
-      else if(/snippet|grail|preview|unsurfaced/i.test(lower)||(itemIdx%10===9))cat='unsurfaced';
-    }
-    return {era:era,category:cat};
-  }
-
-  function mapAudiusToRawSongs(tracks,fallbackLabel,batchIdx,forcedExactTitle){
-    var mapped=[];
-    var bIdx=(typeof batchIdx==='number')?batchIdx:2;
-    for(var i=0;i<tracks.length;i++){
-      var t=tracks[i];
-      if(!t||!t.id||t.is_streamable===false)continue;
-      if(t.duration&&t.duration<45)continue;
-      var host=t._host||'https://api.audius.co';
-      var directStream=host+'/v1/tracks/'+t.id+'/stream?app_name=wrldify';
-      var bPath='wbackup://audius/'+t.id;
-      var numId=hashNum(String(t.id));
-      var dur=t.duration||180;
-      var mins=Math.floor(dur/60);
-      var secs=('0'+(dur%60)).slice(-2);
-      var cov=(t.artwork&&(t.artwork['480x480']||t.artwork['150x150']))||null;
-      var title=(i===0&&forcedExactTitle)?forcedExactTitle:cleanTrackTitle(t.title||fallbackLabel);
-      var meta=assignEraAndCategory(title,bIdx,i);
-      streamMap[bPath]=directStream;
-      urlTitleMap[bPath]=title;
-      urlTitleMap[directStream]=title;
-      var raw={
-        id:numId,
-        name:title,
-        category:meta.category,
-        era:meta.era,
-        path:bPath,
-        length:mins+':'+secs,
-        image_url:cov,
-        album:meta.era.name,
-        credited_artists:'Juice WRLD',
-        producers:'',
-        has_lyrics:false,
-        track_titles:[],
-        lyrics:'',
-        synced_lyrics:''
-      };
-      songById[numId]=raw;
-      mapped.push(raw);
-    }
-    return mapped;
-  }
-
   function getExpandedBackupCatalog(){
     if(cachedVaultPromise)return cachedVaultPromise;
-    var popPromises=POPULAR_LIST.map(function(popTitle){
-      return searchAudiusTracks('Juice WRLD '+popTitle,5)
-        .then(function(arr){return mapAudiusToRawSongs(arr,popTitle,0,popTitle).slice(0,1);})
-        .catch(function(){return [];});
+    var promises=VAULT_QUERIES.map(function(q){
+      return searchJwvSongs(q,1).then(mapJwvToRawSongs).catch(function(){return [];});
     });
-    var vaultQueries=[
-      'Juice WRLD unreleased',
-      'Juice WRLD leak',
-      'Juice WRLD 999',
-      'Juice WRLD Outsiders',
-      'Juice WRLD Death Race For Love Goodbye Good Riddance',
-      'Juice WRLD studio session freestyles'
-    ];
-    var vaultPromises=vaultQueries.map(function(q,idx){
-      return searchAudiusTracks(q,50)
-        .then(function(arr){return mapAudiusToRawSongs(arr,'Juice WRLD',idx+2);})
-        .catch(function(){return [];});
-    });
-
-    cachedVaultPromise=Promise.all(popPromises.concat(vaultPromises)).then(function(batches){
-      var seenIds={},seenNames={},all=[];
+    cachedVaultPromise=Promise.all(promises).then(function(batches){
+      var seenIds={},seenPaths={},all=[];
       for(var b=0;b<batches.length;b++){
         var list=batches[b];
         for(var i=0;i<list.length;i++){
           var item=list[i];
-          var norm=item.name.toLowerCase().replace(/[^a-z0-9]/g,'');
-          if(seenIds[item.id]||(norm&&seenNames[norm]))continue;
+          if(seenIds[item.id]||seenPaths[item.path])continue;
           seenIds[item.id]=true;
-          if(norm)seenNames[norm]=true;
+          seenPaths[item.path]=true;
           all.push(item);
         }
       }
+      if(!all.length)cachedVaultPromise=null;
       return all;
     });
     return cachedVaultPromise;
   }
 
   function buildAlbumsFromCatalog(songs){
-    var releasedSongs=songs.filter(function(s){return s.category==='released';});
-    var unreleasedSongs=songs.filter(function(s){return s.category==='unreleased';});
-    var sessionSongs=songs.filter(function(s){return s.category==='recording_session';});
-
+    var byEra={};
+    for(var i=0;i<songs.length;i++){
+      var en=(songs[i].era&&songs[i].era.name)||'OUT';
+      if(!byEra[en])byEra[en]=[];
+      byEra[en].push(songs[i]);
+    }
     var groups=[
-      {id:1,title:'Goodbye & Good Riddance',type:'Album',date:'2018-05-23',desc:'Breakout melodic emo-rap album & sessions',items:releasedSongs.slice(0,18)},
-      {id:2,title:'Death Race for Love',type:'Album',date:'2019-03-08',desc:'2019 Los Angeles freestyle album sessions',items:releasedSongs.slice(18).concat(unreleasedSongs.slice(0,14))},
-      {id:3,title:'Outsiders (JW3 Vault)',type:'Album',date:'2019-12-01',desc:'Late-2019 JW3 unreleased album sessions',items:unreleasedSongs.slice(14,42)},
-      {id:4,title:'Legends Never Die',type:'Album',date:'2020-07-10',desc:'Posthumous fan-favorite vault selections',items:unreleasedSongs.slice(42,70)},
-      {id:5,title:'WRLD On Drugs',type:'Album',date:'2018-10-19',desc:'Collaborative Future & Juice WRLD sessions',items:unreleasedSongs.slice(70,95)},
-      {id:6,title:'Fighting Demons & The Party Never Ends',type:'Album',date:'2024-11-29',desc:'Late-vault grails & documentary era tracks',items:unreleasedSongs.slice(95,120)},
-      {id:7,title:'999 EP & Studio Sessions',type:'EP',date:'2017-06-15',desc:'Early 999 SoundCloud classics & Westwood freestyles',items:sessionSongs.concat(unreleasedSongs.slice(120))}
+      {id:1,title:'Goodbye & Good Riddance',type:'Album',date:'2018-05-23',desc:'Breakout melodic emo-rap album & sessions',items:(byEra['GB&GR']||[]).concat(byEra['ND']||[])},
+      {id:2,title:'Death Race for Love',type:'Album',date:'2019-03-08',desc:'2019 Los Angeles freestyle album sessions',items:(byEra['DRFL']||[]).concat(byEra['DRFL (TV)']||[])},
+      {id:3,title:'Outsiders (JW3 Vault)',type:'Album',date:'2019-12-01',desc:'Late-2019 JW3 unreleased album sessions',items:byEra['OUT']||[]},
+      {id:4,title:'Legends Never Die',type:'Album',date:'2020-07-10',desc:'Posthumous fan-favorite vault selections',items:(byEra['POST']||[]).slice(0,30)},
+      {id:5,title:'WRLD On Drugs',type:'Album',date:'2018-10-19',desc:'Collaborative Future & Juice WRLD sessions',items:byEra['WOD']||[]},
+      {id:6,title:'Fighting Demons & The Party Never Ends',type:'Album',date:'2024-11-29',desc:'Late-vault grails & documentary era tracks',items:(byEra['POST']||[]).slice(30).concat(byEra['Mainstream']||[])},
+      {id:7,title:'999 EP & SoundCloud Vault',type:'EP',date:'2017-06-15',desc:'Early 999 SoundCloud classics & freestyles',items:(byEra['jw 999']||[]).concat(byEra['SoundCloud']||[],byEra['YouTube']||[])}
     ];
     var albums=[];
     for(var g=0;g<groups.length;g++){
       var grp=groups[g];
-      if(!grp.items||!grp.items.length)continue;
-      var cover=null;
-      for(var k=0;k<grp.items.length;k++){
-        if(grp.items[k].image_url){cover=grp.items[k].image_url;break;}
-      }
+      var items=grp.items&&grp.items.length?grp.items:songs.slice(g*15,(g+1)*15);
+      if(!items.length)continue;
       albums.push({
         id:grp.id,
         title:grp.title,
         type:grp.type,
         release_date:grp.date,
         description:grp.desc,
-        cover_url:cover,
-        songs:grp.items.map(function(s,idx){
+        cover_url:null,
+        songs:items.map(function(s,idx){
           return {
             order:idx+1,
             path:s.path,
@@ -2501,7 +2474,7 @@ var lh=$$("h1,h2,p").find(function(h){var t=(h.textContent||"").trim().toLowerCa
               name:s.name,
               category:s.category,
               length:s.length,
-              image_url:s.image_url
+              image_url:null
             }
           };
         })
@@ -2530,10 +2503,9 @@ var lh=$$("h1,h2,p").find(function(h){var t=(h.textContent||"").trim().toLowerCa
     var rawQ=m&&m[1]?decodeURIComponent(m[1].replace(/\+/g,' ')).trim():'';
 
     if(rawQ){
-      var fullQ=/juice\s*wrld/i.test(rawQ)?rawQ:('Juice WRLD '+rawQ);
-      return searchAudiusTracks(fullQ,50).then(function(tracks){
-        var mapped=mapAudiusToRawSongs(tracks,rawQ,2);
-        showBadge('Backup Search: '+mapped.length+' tracks for "'+rawQ+'"','offline');
+      return searchJwvSongs(rawQ,1).then(function(songs){
+        var mapped=mapJwvToRawSongs(songs);
+        showBadge('JuiceWRLD Vault • '+mapped.length+' results for "'+rawQ+'"','offline');
         return new Response(JSON.stringify({
           count:mapped.length,
           next:null,
@@ -2561,7 +2533,7 @@ var lh=$$("h1,h2,p").find(function(h){var t=(h.textContent||"").trim().toLowerCa
       }
       if(/\/albums\/?/i.test(u)){
         var albums=buildAlbumsFromCatalog(allSongs);
-        showBadge('Vault API Offline • Loaded '+allSongs.length+' Backup Tracks','offline');
+        showBadge('Vault Backup • '+allSongs.length+' Juice WRLD Tracks','offline');
         return new Response(JSON.stringify({
           count:albums.length,
           next:null,
@@ -2584,7 +2556,7 @@ var lh=$$("h1,h2,p").find(function(h){var t=(h.textContent||"").trim().toLowerCa
         });
         if(byEra.length)list=byEra;
       }
-      showBadge('Vault API Offline • Loaded '+allSongs.length+' Backup Tracks','offline');
+      showBadge('Vault Backup • '+allSongs.length+' Juice WRLD Tracks','offline');
       return new Response(JSON.stringify({
         count:list.length,
         next:null,
@@ -2639,7 +2611,7 @@ var lh=$$("h1,h2,p").find(function(h){var t=(h.textContent||"").trim().toLowerCa
 
   D.addEventListener('click',function(e){
     var row=e.target&&e.target.closest('[data-testid*="track"],[class*="track"],[class*="song"],tr,li,button');
-    if(!row||row.closest('#w-vid-modal')||row.closest('#w-yt-fallback'))return;
+    if(!row||row.closest('#w-vid-modal'))return;
     var lines=(row.innerText||'').split('\n').map(function(s){return s.trim();}).filter(Boolean);
     for(var i=0;i<lines.length;i++){
       if(!/^\d+$/.test(lines[i])&&!/^\d+:\d{2}$/.test(lines[i])&&lines[i].length>1&&lines[i].length<90){
@@ -2653,10 +2625,10 @@ var lh=$$("h1,h2,p").find(function(h){var t=(h.textContent||"").trim().toLowerCa
     if(!src)return null;
     try{
       var dec=decodeURIComponent(src);
-      var pm=dec.match(/wbackup:\/\/audius\/([a-zA-Z0-9_-]+)/);
+      var pm=dec.match(/wbackup:\/\/jwv\/([a-zA-Z0-9_-]+)/);
       if(pm&&pm[1]){
-        var key='wbackup://audius/'+pm[1];
-        return streamMap[key]||('https://api.audius.co/v1/tracks/'+pm[1]+'/stream?app_name=wrldify');
+        var key='wbackup://jwv/'+pm[1];
+        return streamMap[key]||(JWV_PROXY+'?action=stream&id='+encodeURIComponent(pm[1]));
       }
     }catch(e){}
     return null;
@@ -2678,14 +2650,12 @@ var lh=$$("h1,h2,p").find(function(h){var t=(h.textContent||"").trim().toLowerCa
   }
 
   function findBackupStream(title){
-    var fullQ=/juice\s*wrld/i.test(title)?title:('Juice WRLD '+title);
-    return searchAudiusTracks(fullQ,25).then(function(arr){
-      for(var i=0;i<arr.length;i++){
-        if(arr[i]&&arr[i].id&&arr[i].is_streamable!==false&&(!arr[i].duration||arr[i].duration>=45)){
-          return (arr[i]._host||'https://api.audius.co')+'/v1/tracks/'+arr[i].id+'/stream?app_name=wrldify';
-        }
-      }
-      return null;
+    var q=String(title||'').replace(/\(feat\.[^)]+\)/ig,'').replace(/\[[^\]]+\]/g,'').trim();
+    if(!q)return Promise.resolve(null);
+    return searchJwvSongs(q,1).then(function(songs){
+      if(!songs||!songs.length)return null;
+      mapJwvToRawSongs(songs);
+      return JWV_PROXY+'?action=stream&id='+encodeURIComponent(String(songs[0].id));
     });
   }
 
@@ -2696,31 +2666,26 @@ var lh=$$("h1,h2,p").find(function(h){var t=(h.textContent||"").trim().toLowerCa
     el._wLastFail=src;
     isOffline=true;
     startAutoRecovery();
-    var qTitle=extractTitleFromSrc(src)||'Juice WRLD';
+    var qTitle=extractTitleFromSrc(src)||'Lucid Dreams';
     var mappedUrl=resolveMappedBackupUrl(src);
     if(mappedUrl){
-      closeYtFallback();
       el.src=mappedUrl;
       origPlay.call(el).then(function(){
-        showBadge('Playing Backup Stream: '+qTitle,'offline');
-      }).catch(function(){
-        openYtFallback(qTitle);
-      });
+        showBadge('Streaming Vault Backup: '+qTitle,'offline');
+      }).catch(function(){});
       return;
     }
-    showBadge('Vault Stream Down • Finding Backup...','offline');
+    showBadge('Vault Stream Down • Switching to Backup...','offline');
     findBackupStream(qTitle).then(function(backupUrl){
       if(backupUrl){
-        closeYtFallback();
         el.src=backupUrl;
         origPlay.call(el).then(function(){
-          showBadge('Playing Backup Stream: '+qTitle,'offline');
+          showBadge('Streaming Vault Backup: '+qTitle,'offline');
         }).catch(function(){
-          openYtFallback(qTitle);
+          showBadge('Backup stream unavailable for '+qTitle,'offline');
         });
       }else{
-        showBadge('Playing YouTube Backup: '+qTitle,'offline');
-        openYtFallback(qTitle);
+        showBadge('No vault backup found for '+qTitle,'offline');
       }
     });
   }
