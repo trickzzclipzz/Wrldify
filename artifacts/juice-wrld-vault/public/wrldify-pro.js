@@ -52,7 +52,7 @@ function getLiveBeatEnergy(){var a=state.activeAudio;if(!a||a.paused)return 0;if
 function tickCanvasAnimation(){var root=findNowPlayingRoot();if(!root||state.canvasMode==="off"){if(canvasLayer.parentElement)canvasLayer.remove();if(activeCanvasRoot){restoreCanvasRoot(activeCanvasRoot);activeCanvasRoot=null}return requestAnimationFrame(tickCanvasAnimation)}if(activeCanvasRoot&&activeCanvasRoot!==root)restoreCanvasRoot(activeCanvasRoot);activeCanvasRoot=root;if(!root.__wCanvasStyled){root.__origBg=root.style.background;root.__origBgColor=root.style.backgroundColor;root.__wCanvasStyled=true}root.style.setProperty("background","#09090b","important");root.style.setProperty("background-color","#09090b","important");root.style.setProperty("background-image","none","important");if(W.getComputedStyle(root).position==="static")root.style.position="relative";root.style.isolation="isolate";if(canvasLayer.parentElement!==root)root.insertBefore(canvasLayer,root.firstChild);$$("div",root).forEach(function(div){if(div===canvasLayer||canvasLayer.contains(div))return;var r=div.getBoundingClientRect();if(r.width>=W.innerWidth*0.85&&r.height>=W.innerHeight*0.65){if(!div.__wBgCleared){div.__origBg=div.style.background;div.__origBgImg=div.style.backgroundImage;div.__wBgCleared=true}div.style.setProperty("background","transparent","important");div.style.setProperty("background-image","none","important")}});Array.from(root.children).forEach(function(ch){if(ch===canvasLayer)return;if(W.getComputedStyle(ch).position==="static")ch.style.position="relative";if(!ch.style.zIndex||Number(ch.style.zIndex)<1)ch.style.zIndex="1"});var ci=$("#wcanvas-cover-img",canvasLayer),db=$("#wcanvas-dark-bg",canvasLayer);if(state.canvasMode==="dark"){ci.style.display="none";db.style.display="block";db.innerHTML=""}else{db.style.display="none";ci.style.display="block";var cur=getCurrentTrack();if(cur.art&&cur.art!==lastCanvasArt){lastCanvasArt=cur.art;ci.src=cur.art}ci.style.setProperty("opacity","0.88","important");ci.style.transform="scale(1.15)";ci.style.filter="blur(22px) saturate(1.45) brightness(0.8)";var ov=ci.parentElement&&ci.parentElement.lastElementChild;if(ov&&ov!==ci&&ov!==db)ov.style.background="linear-gradient(180deg,rgba(9,9,11,0.25) 0%,rgba(9,9,11,0.42) 55%,rgba(9,9,11,0.86) 100%)"}setTimeout(tickCanvasAnimation,200)}
 requestAnimationFrame(tickCanvasAnimation);
 
-function autoScrollLyrics(cur,dur){if(!dur||dur<=0)return;var pct=cur/dur;$$("div").forEach(function(b){var s=W.getComputedStyle(b);if((s.overflowY==="auto"||s.overflowY==="scroll")&&b.scrollHeight>b.clientHeight+120&&b.clientHeight>220){var t=b.innerText||"";if(t.split("\n").length>8&&t.indexOf("Good evening")===-1){var tg=(b.scrollHeight-b.clientHeight)*pct;if(Math.abs(b.scrollTop-tg)>25)b.scrollTo({top:tg,behavior:"smooth"})}}})}
+function autoScrollLyrics(cur,dur){if(!dur||dur<=0)return;var pct=cur/dur;$$("div").forEach(function(b){if(b.closest&&b.closest("#w-vid-modal"))return;var s=W.getComputedStyle(b);if((s.overflowY==="auto"||s.overflowY==="scroll")&&b.scrollHeight>b.clientHeight+120&&b.clientHeight>220){var t=b.innerText||"";if(t.split("\n").length>8&&t.indexOf("Good evening")===-1){var tg=(b.scrollHeight-b.clientHeight)*pct;if(Math.abs(b.scrollTop-tg)>25)b.scrollTo({top:tg,behavior:"smooth"})}}})}
 
 var FILTERS=[["GB&GR","Goodbye"],["DRFL","Death Race"],["JW3","Outsiders"],["Nick Mira","Nick Mira"],["Maxlord","Maxlord"],["Studio Session","Session"],["OG File","OG"]];
 function injectSearchChips(){var inp=$("input[type='search'],input[placeholder*='Search'],input[placeholder*='song'],input[placeholder*='vault']");if(inp&&!$("#wrldify-smart-filters")){var bar=mk("div","display:flex;gap:8px;overflow-x:auto;padding:10px 0 4px;scrollbar-width:none;");bar.id="wrldify-smart-filters";FILTERS.forEach(function(f){var c=mk("button","flex-shrink:0;"+PILL,f[0]);c.onclick=function(){Object.getOwnPropertyDescriptor(W.HTMLInputElement.prototype,"value").set.call(inp,f[1]);inp.dispatchEvent(new Event("input",{bubbles:true}));inp.focus()};bar.appendChild(c)});if(inp.parentElement)inp.parentElement.insertAdjacentElement("afterend",bar)}}
@@ -386,7 +386,7 @@ var lh=$$("h1,h2,p").find(function(h){var t=(h.textContent||"").trim().toLowerCa
     },false);
   }
 
-  function syncLyricsAutoScroll(){
+  function syncLyricsAutoScroll(){var _m=document.getElementById("w-vid-modal");if(_m&&_m.classList.contains("open"))return;return _origSyncLyrics.apply(this,arguments);}function _origSyncLyrics(){
     if(location.pathname.indexOf('/lyrics')===-1){
       prevNonLyricsPath=location.pathname+location.search;
     }
@@ -2072,44 +2072,27 @@ var lh=$$("h1,h2,p").find(function(h){var t=(h.textContent||"").trim().toLowerCa
 /*WRLDIFY_DIMFIX_END*/
 
 
+
 /*WRLDIFY_VIDSCROLL_START*/
 (function(){
   if(window.__wVidScrollFix)return;
   window.__wVidScrollFix=true;
-  var D=document,W=window,savedY=0,wasOpen=false;
+  var D=document,W=window;
   var st=D.createElement('style');
   st.textContent=[
-    'html.w-vid-lock,body.w-vid-lock{overflow:hidden!important;overscroll-behavior:none!important;height:100%!important}',
-    '#w-vid-modal{position:fixed!important;top:0!important;left:0!important;right:0!important;bottom:0!important;width:auto!important;height:auto!important;max-height:none!important;background:rgba(8,8,12,0.95)!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;overflow:hidden!important;overscroll-behavior:none!important;z-index:2147483646!important}',
-    '#w-vid-modal .w-vid-box{background:#14141c!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;max-height:90%!important;height:auto!important;overflow:hidden!important;transform:none!important}',
-    '#w-vid-modal .w-vid-body{overflow-y:scroll!important;overflow-x:hidden!important;-webkit-overflow-scrolling:touch!important;overscroll-behavior:contain!important;overflow-anchor:none!important;scroll-behavior:auto!important}',
+    'html.w-vid-lock,body.w-vid-lock{overflow:hidden!important;overscroll-behavior:none!important}',
+    '#w-vid-modal{position:fixed!important;inset:0!important;background:rgba(8,8,12,0.95)!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;overflow:hidden!important;overscroll-behavior:none!important;z-index:2147483646!important}',
+    '#w-vid-modal .w-vid-box{background:#14141c!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;max-height:90%!important;overflow:hidden!important}',
+    '#w-vid-modal .w-vid-body{overflow-y:auto!important;overflow-x:hidden!important;-webkit-overflow-scrolling:touch!important;overscroll-behavior:contain!important;overflow-anchor:none!important}',
     '#w-vid-modal .w-vid-item{background:#1e1e28!important;transform:none!important;transition:none!important;overflow-anchor:none!important}',
     '#w-vid-modal .w-vid-item.playing{background:#2d1620!important;border-color:#f43f5e!important}'
   ].join('\n');
   D.head.appendChild(st);
-
-  ['scroll','wheel','touchmove'].forEach(function(evt){
-    D.addEventListener(evt,function(e){
-      var m=D.getElementById('w-vid-modal');
-      if(m&&m.classList.contains('open')&&m.contains(e.target)){
-        e.stopImmediatePropagation();
-      }
-    },true);
-  });
-
   function syncLock(){
     var m=D.getElementById('w-vid-modal');
     var open=!!(m&&m.classList.contains('open'));
-    if(open&&!wasOpen){
-      savedY=W.scrollY||D.documentElement.scrollTop||0;
-      D.documentElement.classList.add('w-vid-lock');
-      if(D.body){D.body.classList.add('w-vid-lock');D.body.style.position='fixed';D.body.style.top=(-savedY)+'px';D.body.style.left='0';D.body.style.right='0';}
-    }else if(!open&&wasOpen){
-      D.documentElement.classList.remove('w-vid-lock');
-      if(D.body){D.body.classList.remove('w-vid-lock');D.body.style.position='';D.body.style.top='';D.body.style.left='';D.body.style.right='';}
-      W.scrollTo(0,savedY);
-    }
-    wasOpen=open;
+    D.documentElement.classList.toggle('w-vid-lock',open);
+    if(D.body)D.body.classList.toggle('w-vid-lock',open);
   }
   setInterval(syncLock,150);
   D.addEventListener('click',function(){setTimeout(syncLock,10);},true);
