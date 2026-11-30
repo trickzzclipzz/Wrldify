@@ -2167,7 +2167,6 @@ var lh=$$("h1,h2,p").find(function(h){var t=(h.textContent||"").trim().toLowerCa
   var lastTitle='',isOffline=false,pollTimer=null;
   var urlTitleMap={},streamMap={},fallbackStreamMap={},songById={},cachedVaultPromise=null;
   var coverPool=[],eraCoverMap={};
-  var badgeState={msg:'',mode:'offline',hidden:false};
   var origFetch=W.fetch?W.fetch.bind(W):null;
 
   var COVERS={
@@ -2397,105 +2396,30 @@ var lh=$$("h1,h2,p").find(function(h){var t=(h.textContent||"").trim().toLowerCa
     });
   }
 
-  function syncLibraryBadge(){
+  function showBadge(msg,mode){
     try{
-      var oldFloat=D.getElementById('w-vault-status-pill');
-      if(oldFloat)oldFloat.remove();
-      if(!badgeState.msg||badgeState.hidden){
-        var existing=D.getElementById('w-vault-lib-pill');
-        if(existing)existing.style.display='none';
-        return;
+      var el=D.getElementById('w-vault-status-pill');
+      if(!el){
+        el=D.createElement('div');
+        el.id='w-vault-status-pill';
+        el.style.cssText='position:fixed;top:10px;right:14px;z-index:99998;padding:5px 11px;border-radius:999px;font-size:11px;font-weight:600;letter-spacing:0.2px;backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);pointer-events:none;transition:opacity .25s ease;box-shadow:0 4px 14px rgba(0,0,0,0.35);';
+        D.body.appendChild(el);
       }
-
-      var pill=D.getElementById('w-vault-lib-pill');
-      if(!pill){
-        pill=D.createElement('span');
-        pill.id='w-vault-lib-pill';
-        pill.style.cssText='display:inline-flex;align-items:center;gap:5px;padding:6px 11px;border-radius:999px;font-size:11px;font-weight:600;line-height:1.1;white-space:nowrap;pointer-events:none;transition:opacity .25s ease;';
-      }
-      pill.textContent=badgeState.msg;
-      if(badgeState.mode==='online'){
-        pill.style.background='rgba(29,185,84,0.22)';
-        pill.style.border='1px solid rgba(29,185,84,0.5)';
-        pill.style.color='#9ef5be';
+      el.textContent=msg;
+      if(mode==='online'){
+        el.style.background='rgba(29,185,84,0.22)';
+        el.style.border='1px solid rgba(29,185,84,0.5)';
+        el.style.color='#9ef5be';
+        el.style.opacity='1';
+        clearTimeout(el._hideT);
+        el._hideT=setTimeout(function(){el.style.opacity='0';},3500);
       }else{
-        pill.style.background='rgba(168,85,247,0.22)';
-        pill.style.border='1px solid rgba(192,132,252,0.45)';
-        pill.style.color='#e9d5ff';
-      }
-      pill.style.display='inline-flex';
-      pill.style.opacity='1';
-
-      if(W.innerWidth<768){
-        var wpBtn=D.querySelector('.w-wp-lib-btn');
-        if(wpBtn&&wpBtn.parentElement){
-          wpBtn.parentElement.style.flexWrap='wrap';
-          if(pill.parentElement!==wpBtn.parentElement){
-            wpBtn.parentElement.appendChild(pill);
-          }
-          return;
-        }
-        var els=D.querySelectorAll('button,a,[role="button"],div,span');
-        for(var i=0;i<els.length;i++){
-          var b=els[i];
-          if(b.children.length>1)continue;
-          if((b.textContent||'').trim()!=='Get App')continue;
-          var r=b.getBoundingClientRect();
-          if(r.width<=0||r.height<=0||r.top>260)continue;
-          var row=b.parentElement;
-          while(row&&row!==D.body){
-            var rt=row.textContent||'';
-            if(/Downloaded/i.test(rt)&&/Stats/i.test(rt))break;
-            row=row.parentElement;
-          }
-          if(row&&row!==D.body){
-            row.style.flexWrap='wrap';
-            if(pill.parentElement!==row)row.appendChild(pill);
-            return;
-          }
-        }
-      }else{
-        var headers=D.querySelectorAll('#root h1,#root h2,#root h3,#root div,#root span');
-        for(var j=0;j<headers.length;j++){
-          var h=headers[j];
-          if(h.children.length>1)continue;
-          if((h.textContent||'').trim()!=='Your Library')continue;
-          var hr=h.getBoundingClientRect();
-          if(hr.width<=0||hr.height<=0||hr.left>360||hr.top>140)continue;
-          var libHdr=h.parentElement;
-          if(libHdr&&libHdr!==D.body){
-            libHdr.style.flexWrap='wrap';
-            libHdr.style.gap='6px';
-            if(pill.parentElement!==libHdr)libHdr.appendChild(pill);
-            return;
-          }
-        }
+        el.style.background='rgba(168,85,247,0.22)';
+        el.style.border='1px solid rgba(192,132,252,0.45)';
+        el.style.color='#e9d5ff';
+        el.style.opacity='1';
       }
     }catch(e){}
-  }
-
-  function showBadge(msg,mode){
-    badgeState.msg=msg;
-    badgeState.mode=mode||'offline';
-    badgeState.hidden=false;
-    syncLibraryBadge();
-    if(mode==='online'){
-      clearTimeout(badgeState._hideT);
-      badgeState._hideT=setTimeout(function(){
-        badgeState.hidden=true;
-        syncLibraryBadge();
-      },3500);
-    }
-  }
-
-  if(typeof MutationObserver!=='undefined'){
-    var libObs=new MutationObserver(function(){
-      if(badgeState.msg&&!badgeState.hidden)syncLibraryBadge();
-    });
-    if(D.body)libObs.observe(D.body,{childList:true,subtree:true});
-    else D.addEventListener('DOMContentLoaded',function(){
-      libObs.observe(D.body,{childList:true,subtree:true});
-    });
   }
 
   function fetchWithTimeout(input,init,ms){
@@ -2617,8 +2541,6 @@ var lh=$$("h1,h2,p").find(function(h){var t=(h.textContent||"").trim().toLowerCa
       var proxyStream=JWV_PROXY+'?action=stream&id='+encodeURIComponent(sid);
       var cdnStream=buildJwvCdnUrl('songs',s.song_path)||proxyStream;
       var coverUrl=buildJwvCdnUrl('images',s.image_path)||(eraCoverMap[eraObj.name]||COVERS.OUT);
-      var rawLyrics=String(s.lyrics||'');
-      var syncedLyrics=/\[\d{1,2}:\d{2}(?:[.:]\d{1,3})?\]/.test(rawLyrics)?rawLyrics:'';
 
       var raw={
         id:numId,
@@ -2631,9 +2553,8 @@ var lh=$$("h1,h2,p").find(function(h){var t=(h.textContent||"").trim().toLowerCa
         album:rawEra||eraObj.description,
         credited_artists:s.author||'Juice WRLD',
         producers:(s.source_metadata&&s.source_metadata.producers)||'',
-        lyrics:rawLyrics,
-        synced_lyrics:syncedLyrics,
-        _jwvId:sid,
+        lyrics:s.lyrics||'',
+        synced_lyrics:'',
         _cdnStream:cdnStream,
         _proxyStream:proxyStream
       };
@@ -2714,65 +2635,6 @@ var lh=$$("h1,h2,p").find(function(h){var t=(h.textContent||"").trim().toLowerCa
     return cachedVaultPromise;
   }
 
-  function resolveSongWithLyrics(numId){
-    var lyrKey='__jwv_lyrics_'+numId+'__';
-    var basePromise=songById[numId]
-      ? Promise.resolve(songById[numId])
-      : getExpandedBackupCatalog().then(function(){return songById[numId]||null;});
-
-    return basePromise.then(function(track){
-      if(!track){
-        track={
-          id:numId,
-          name:lastTitle||'Juice WRLD Track',
-          category:'unreleased',
-          era:EXACT_ERAS[15],
-          path:'wbackup://jwv/'+numId,
-          length:'3:15',
-          image_url:COVERS.OUT,
-          album:'Juice WRLD Vault',
-          credited_artists:'Juice WRLD',
-          producers:'',
-          lyrics:'',
-          synced_lyrics:'',
-          _jwvId:String(numId)
-        };
-      }
-      if(track._lyricsLoaded&&(track.lyrics||track.synced_lyrics))return track;
-
-      return idbGet(lyrKey).then(function(cachedLyr){
-        if(cachedLyr){
-          try{
-            var parsed=JSON.parse(cachedLyr);
-            if(parsed&&(parsed.lyrics||parsed.synced_lyrics)){
-              track.lyrics=parsed.lyrics||'';
-              track.synced_lyrics=parsed.synced_lyrics||'';
-              track._lyricsLoaded=true;
-              return track;
-            }
-          }catch(e){}
-        }
-        if(!origFetch)return track;
-        var jwvId=track._jwvId||String(numId);
-        var u=JWV_PROXY+'?action=lyrics&id='+encodeURIComponent(jwvId)+'&title='+encodeURIComponent(track.name||'');
-        return origFetch(u)
-          .then(function(r){return r&&r.ok?r.json():null;})
-          .then(function(data){
-            if(data){
-              track.lyrics=data.lyrics||track.lyrics||'';
-              track.synced_lyrics=data.synced_lyrics||track.synced_lyrics||'';
-              track._lyricsLoaded=true;
-              if(track.lyrics||track.synced_lyrics){
-                idbPut(lyrKey,JSON.stringify({lyrics:track.lyrics,synced_lyrics:track.synced_lyrics}));
-              }
-            }
-            return track;
-          })
-          .catch(function(){return track;});
-      });
-    });
-  }
-
   function buildAlbumsFromCatalog(songs){
     var byEra={};
     for(var i=0;i<songs.length;i++){
@@ -2832,9 +2694,10 @@ var lh=$$("h1,h2,p").find(function(h){var t=(h.textContent||"").trim().toLowerCa
     }
     var singleMatch=u.match(/\/songs\/(\d+)\/?/i);
     if(singleMatch){
-      return resolveSongWithLyrics(Number(singleMatch[1])).then(function(songObj){
-        return new Response(JSON.stringify(songObj),{status:200,headers:{'Content-Type':'application/json'}});
-      });
+      var found=songById[Number(singleMatch[1])];
+      if(found){
+        return Promise.resolve(new Response(JSON.stringify(found),{status:200,headers:{'Content-Type':'application/json'}}));
+      }
     }
 
     var m=u.match(/[?&](?:search|q)=([^&]+)/i);
@@ -2843,7 +2706,7 @@ var lh=$$("h1,h2,p").find(function(h){var t=(h.textContent||"").trim().toLowerCa
     if(rawQ){
       return searchJwvSongs(rawQ,1).then(function(songs){
         var mapped=mapJwvToRawSongs(songs);
-        showBadge('Vault Backup • '+mapped.length+' hits','offline');
+        showBadge('JuiceWRLD Vault • '+mapped.length+' results for "'+rawQ+'"','offline');
         return new Response(JSON.stringify({
           count:mapped.length,
           next:null,
@@ -2871,7 +2734,7 @@ var lh=$$("h1,h2,p").find(function(h){var t=(h.textContent||"").trim().toLowerCa
       }
       if(/\/albums\/?/i.test(u)){
         var albums=buildAlbumsFromCatalog(allSongs);
-        showBadge('Vault Backup • '+allSongs.length+' Tracks','offline');
+        showBadge('Vault Backup • '+allSongs.length+' Juice WRLD Tracks','offline');
         return new Response(JSON.stringify({
           count:albums.length,
           next:null,
@@ -2894,7 +2757,7 @@ var lh=$$("h1,h2,p").find(function(h){var t=(h.textContent||"").trim().toLowerCa
         });
         if(byEra.length)list=byEra;
       }
-      showBadge('Vault Backup • '+allSongs.length+' Tracks','offline');
+      showBadge('Vault Backup • '+allSongs.length+' Juice WRLD Tracks','offline');
       return new Response(JSON.stringify({
         count:list.length,
         next:null,
@@ -2912,9 +2775,6 @@ var lh=$$("h1,h2,p").find(function(h){var t=(h.textContent||"").trim().toLowerCa
       function handleFailure(){
         isOffline=true;
         startAutoRecovery();
-        if(/\/songs\/\d+\/?/i.test(u)){
-          return buildSchemaBackupResponse(u);
-        }
         return idbGet(u).then(function(cached){
           if(cached){
             try{
@@ -2922,7 +2782,7 @@ var lh=$$("h1,h2,p").find(function(h){var t=(h.textContent||"").trim().toLowerCa
               var valid=(parsed&&Array.isArray(parsed.results)&&parsed.results.length>0)||(parsed&&typeof parsed.total_songs==='number'&&parsed.total_songs>0)||(parsed&&parsed.id);
               if(valid){
                 indexSongTitles(cached);
-                showBadge('Vault Backup • Cached','offline');
+                showBadge('Vault API Offline • Loaded Cached Catalog','offline');
                 return new Response(cached,{status:200,headers:{'Content-Type':'application/json'}});
               }
             }catch(e){}
@@ -2940,7 +2800,7 @@ var lh=$$("h1,h2,p").find(function(h){var t=(h.textContent||"").trim().toLowerCa
           if(isOffline){
             isOffline=false;
             if(pollTimer){clearInterval(pollTimer);pollTimer=null;}
-            showBadge('Vault API Online','online');
+            showBadge('Vault API Back Online','online');
           }
           res.clone().text().then(function(txt){
             if(txt){idbPut(u,txt);indexSongTitles(txt);}
@@ -3032,23 +2892,23 @@ var lh=$$("h1,h2,p").find(function(h){var t=(h.textContent||"").trim().toLowerCa
       el.preload='metadata';
       el.src=mappedUrl;
       origPlay.call(el).then(function(){
-        showBadge('Vault Backup • Streaming','offline');
+        showBadge('Streaming Vault Backup: '+qTitle,'offline');
       }).catch(function(){});
       return;
     }
-    showBadge('Vault Backup • Switching...','offline');
+    showBadge('Vault Stream Down • Switching to Backup...','offline');
     findBackupStream(qTitle).then(function(backupUrl){
       if(backupUrl){
         el.removeAttribute('crossorigin');
         el.preload='metadata';
         el.src=backupUrl;
         origPlay.call(el).then(function(){
-          showBadge('Vault Backup • Streaming','offline');
+          showBadge('Streaming Vault Backup: '+qTitle,'offline');
         }).catch(function(){
-          showBadge('Vault Backup • Unavailable','offline');
+          showBadge('Backup stream unavailable for '+qTitle,'offline');
         });
       }else{
-        showBadge('Vault Backup • Not Found','offline');
+        showBadge('No vault backup found for '+qTitle,'offline');
       }
     });
   }
