@@ -1972,6 +1972,7 @@ var lh=$$("h1,h2,p").find(function(h){var t=(h.textContent||"").trim().toLowerCa
 })();
 /*WRLDIFY_VAULTS_V2_END*/
 
+
 /*WRLDIFY_VIDEOS_START*/
 (function(){
   if(window.__wVaultVideos)return;
@@ -1979,17 +1980,37 @@ var lh=$$("h1,h2,p").find(function(h){var t=(h.textContent||"").trim().toLowerCa
   var D=document,W=window,STORE='wrldify_custom_vids_v1';
   var BASE_VIDEOS=[
     {id:'MVAr4hYG7oE',title:'Off The Rip (Studio Session)',cat:'Studio Sessions',sub:'Feb 12, 2019 • Beverly Hills Studio'},
+    {id:'GNCOvFhAfRQ',title:'Rental (Studio Session)',cat:'Studio Sessions',sub:'ChrisLongFilms • Nov 10, 2018 Hollywood, CA'},
+    {id:'MjI3jTocOa8',title:'Sometimes (Studio Session)',cat:'Studio Sessions',sub:'ChrisLongFilms • Dec 3, 2018 Los Angeles, CA'},
     {id:'LEsI74jNAVE',title:'Party By Myself (RAW Studio Video)',cat:'Studio Sessions',sub:'ChrisLongFilms • Uncut Studio Footage'},
+    {id:'RUSupfc9dj4',title:'RUN (Studio Session)',cat:'Studio Sessions',sub:'ChrisLongFilms • Uncut Studio Vault'},
+    {id:'wDZCmLZrVzk',title:'Murder Rate (Studio Session) [Part 1]',cat:'Studio Sessions',sub:'ChrisLongFilms • Encino, CA (Prod. Wheezy)'},
+    {id:'3Vm6XrFtmFc',title:'Condone It (Studio Session) [Part 1]',cat:'Studio Sessions',sub:'ChrisLongFilms • Hollywood, CA'},
+    {id:'5VmwRdGLzUE',title:'Extra (Studio Session)',cat:'Studio Sessions',sub:'ChrisLongFilms • Sept 26, 2019 Encino, CA'},
+    {id:'33y8W6yWUnM',title:'Rich Off Rap (Studio Session)',cat:'Studio Sessions',sub:'ChrisLongFilms • Studio Vault'},
     {id:'y-9TG7SRxJI',title:'Time (Studio Session)',cat:'Studio Sessions',sub:'ChrisLongFilms • Encino Studio Vault'},
     {id:'jUi12pP_NGA',title:'Seezyn Studio Interview & Session',cat:'Studio Sessions',sub:'ChrisLongFilms • Behind The Boards'},
+    {id:'igc1wYW448w',title:'Spits Fire OVER AN HOUR! (Tim Westwood)',cat:'Freestyles',sub:'TimWestwoodTV • Capital XTRA Full Session'},
+    {id:'fSoT13msPe4',title:'Hour of Fire Over Eminem Beats! (Tim Westwood)',cat:'Freestyles',sub:'TimWestwoodTV • Full 1-Hour Session'},
     {id:'QVK5ea5taNk',title:'Best of Tim Westwood 1-Hour Freestyles',cat:'Freestyles',sub:'TimWestwoodTV • Legendary Vault'},
+    {id:'sFCd6fzkHZY',title:'Chasethemoney Freestyle',cat:'Freestyles',sub:'ChrisLongFilms • Sept 23, 2019 Encino House'},
+    {id:'gM-rEBd7o3o',title:'Insane 21 Minute Freestyle (G Herbo & Hit-Boy)',cat:'Freestyles',sub:'No Jumper • Filmed by Chris Long'},
+    {id:'HNnhDkX-ZSE',title:'Outcast Freestyle',cat:'Freestyles',sub:'ChrisLongFilms • July 16, 2019 Encino Vault'},
     {id:'ySO4m7WNXDY',title:'Funk Flex Freestyle #101',cat:'Freestyles',sub:'HOT 97 • Classic Radio Freestyle'},
     {id:'WTDuXSyINLo',title:'Funk Flex Freestyle #127',cat:'Freestyles',sub:'HOT 97 • Extended Off-Top'},
     {id:'t-kwJJl3hB0',title:'Funk Flex Freestyle #134',cat:'Freestyles',sub:'HOT 97 • Studio Session'},
     {id:'r7xYF-4W8zU',title:'Fire In The Booth (Full EP)',cat:'Freestyles',sub:'Charlie Sloth • BBC Radio 1Xtra'},
     {id:'wft5qQVL6LI',title:'Eminem Beats Freestyle (Tim Westwood)',cat:'Freestyles',sub:'TimWestwoodTV • Just Lose It Beat'},
     {id:'mzB1VGEGcSU',title:'Lucid Dreams (Official Music Video)',cat:'Music Videos',sub:'Lyrical Lemonade • Dir. Cole Bennett'},
-    {id:'ffErPokdSWA',title:'Lucid Dreams (Behind The Scenes)',cat:'Music Videos',sub:'Lyrical Lemonade • On-Set Footage'}
+    {id:'ffErPokdSWA',title:'Lucid Dreams (Behind The Scenes)',cat:'Music Videos',sub:'Lyrical Lemonade • On-Set Footage'},
+    {id:'5SejM_hBvMM',title:'Lean Wit Me (Official Music Video)',cat:'Music Videos',sub:'Grade A • Goodbye & Good Riddance'},
+    {id:'RRl_C73vFtQ',title:'Black & White (Official Music Video)',cat:'Music Videos',sub:'Grade A • Goodbye & Good Riddance'},
+    {id:'JdXubSf5YUc',title:'Doomsday (with Cordae) [Official Music Video]',cat:'Music Videos',sub:'Lyrical Lemonade • Dir. Cole Bennett'},
+    {id:'ddoFu4sDXpU',title:'Tell Me U Luv Me (ft. Trippie Redd) [Official Video]',cat:'Music Videos',sub:'Lyrical Lemonade • Dir. Cole Bennett'},
+    {id:'QurRU2tyOFA',title:'No Issue (with Future) [Official Music Video]',cat:'Music Videos',sub:'Lyrical Lemonade • WRLD ON DRUGS'},
+    {id:'BoKlbFPIAPs',title:'All Girls Are The Same (Official Visualizer)',cat:'Music Videos',sub:'Grade A • Goodbye & Good Riddance'},
+    {id:'bUfaMXQdun0',title:'Armed & Dangerous (Official Visualizer)',cat:'Music Videos',sub:'Grade A • Goodbye & Good Riddance'},
+    {id:'FAaCA2EYgmI',title:'Europe With Juice WRLD (Tour Documentary)',cat:'Music Videos',sub:'ChrisLongFilms • Greece, London & Leeds 2019'}
   ];
 
   function getCustom(){
@@ -2019,6 +2040,7 @@ var lh=$$("h1,h2,p").find(function(h){var t=(h.textContent||"").trim().toLowerCa
     '.w-vid-card-thumb{position:absolute;right:-8px;bottom:-10px;width:78px;height:78px;border-radius:8px;object-fit:cover;transform:rotate(22deg);box-shadow:0 8px 20px rgba(0,0,0,0.5);pointer-events:none}',
     '#w-vid-modal{position:fixed;inset:0;z-index:99999;background:rgba(8,8,12,0.84);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);display:none;align-items:center;justify-content:center;padding:14px}',
     '#w-vid-modal.open{display:flex}',
+    '#w-vid-modal .w-vid-body>:not(.w-vid-stage):not(.w-vid-now):not(.w-vid-tabs):not(.w-vid-grid):not(.w-vid-add),#w-vid-modal .w-vid-sbox>:not(input){display:none!important}',
     '.w-vid-box{width:100%;max-width:960px;max-height:90vh;background:rgba(20,20,28,0.94);border:1px solid rgba(255,255,255,0.12);border-radius:18px;box-shadow:0 24px 60px rgba(0,0,0,0.7);display:flex;flex-direction:column;overflow:hidden;color:#fff}',
     '.w-vid-hdr{display:flex;align-items:center;justify-content:space-between;padding:14px 18px;border-bottom:1px solid rgba(255,255,255,0.08);gap:10px}',
     '.w-vid-close{background:rgba(255,255,255,0.1);border:none;color:#fff;width:32px;height:32px;border-radius:50%;font-size:16px;cursor:pointer}',
@@ -2028,9 +2050,10 @@ var lh=$$("h1,h2,p").find(function(h){var t=(h.textContent||"").trim().toLowerCa
     '.w-vid-now{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}',
     '.w-vid-ytbtn{background:#ff0033;color:#fff;text-decoration:none;font-size:12px;font-weight:700;padding:7px 12px;border-radius:999px;white-space:nowrap}',
     '.w-vid-tabs{display:flex;gap:8px;flex-wrap:wrap;align-items:center}',
+    '.w-vid-sbox{flex:1;min-width:160px;display:flex}',
     '.w-vid-tab{background:rgba(255,255,255,0.08);border:1px solid rgba(255,255,255,0.1);color:#ddd;padding:6px 13px;border-radius:999px;font-size:12px;font-weight:700;cursor:pointer}',
     '.w-vid-tab.active{background:#fff;color:#111;border-color:#fff}',
-    '.w-vid-search{flex:1;min-width:160px;background:rgba(255,255,255,0.07);border:1px solid rgba(255,255,255,0.12);border-radius:999px;padding:7px 13px;color:#fff;font-size:12px;outline:none}',
+    '.w-vid-search{width:100%;flex:1;min-width:150px;background:rgba(255,255,255,0.07);border:1px solid rgba(255,255,255,0.12);border-radius:999px;padding:7px 13px;color:#fff;font-size:12px;outline:none}',
     '.w-vid-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:12px}',
     '.w-vid-item{background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.08);border-radius:12px;overflow:hidden;cursor:pointer;transition:transform .15s,background .15s}',
     '.w-vid-item:hover,.w-vid-item.playing{background:rgba(255,255,255,0.13);border-color:#f43f5e;transform:translateY(-2px)}',
@@ -2049,7 +2072,7 @@ var lh=$$("h1,h2,p").find(function(h){var t=(h.textContent||"").trim().toLowerCa
   modal.innerHTML=[
     '<div class="w-vid-box">',
     '  <div class="w-vid-hdr">',
-    '    <div><div style="font-size:16px;font-weight:800">Juice WRLD • Videos &amp; Studio Sessions</div><div style="font-size:11px;color:rgba(255,255,255,0.6)">Freestyles, raw studio footage &amp; official visuals</div></div>',
+    '    <div><div style="font-size:16px;font-weight:800">Juice WRLD • Videos &amp; Studio Sessions</div><div id="w-vid-count" style="font-size:11px;color:rgba(255,255,255,0.6)">32+ videos • Freestyles, raw studio footage &amp; official visuals</div></div>',
     '    <button class="w-vid-close" id="w-vid-close" aria-label="Close">✕</button>',
     '  </div>',
     '  <div class="w-vid-body">',
@@ -2063,7 +2086,7 @@ var lh=$$("h1,h2,p").find(function(h){var t=(h.textContent||"").trim().toLowerCa
     '      <button class="w-vid-tab" data-cat="Studio Sessions">Studio Sessions</button>',
     '      <button class="w-vid-tab" data-cat="Freestyles">Freestyles</button>',
     '      <button class="w-vid-tab" data-cat="Music Videos">Music Videos</button>',
-    '      <input id="w-vid-search" class="w-vid-search" placeholder="Search sessions, freestyles..." />',
+    '      <span class="w-vid-sbox"><input id="w-vid-search" class="w-vid-search" placeholder="Filter titles, eras, freestyles..." /></span>',
     '    </div>',
     '    <div class="w-vid-grid" id="w-vid-grid"></div>',
     '    <div class="w-vid-add">',
@@ -2075,6 +2098,16 @@ var lh=$$("h1,h2,p").find(function(h){var t=(h.textContent||"").trim().toLowerCa
     '</div>'
   ].join('');
   D.body.appendChild(modal);
+
+  new MutationObserver(function(muts){
+    muts.forEach(function(m){
+      m.addedNodes.forEach(function(n){
+        if(n.nodeType===1&&!(n.className&&String(n.className).indexOf('w-vid-')!==-1)){
+          try{n.remove();}catch(e){}
+        }
+      });
+    });
+  }).observe(modal,{childList:true,subtree:true});
 
   var curCat='All',curQuery='',curId=BASE_VIDEOS[0].id;
   function playVideo(v){
@@ -2090,11 +2123,14 @@ var lh=$$("h1,h2,p").find(function(h){var t=(h.textContent||"").trim().toLowerCa
     var grid=D.getElementById('w-vid-grid');
     if(!grid)return;
     var q=curQuery.toLowerCase();
-    var list=allVideos().filter(function(v){
+    var all=allVideos();
+    var list=all.filter(function(v){
       var okCat=(curCat==='All'||v.cat===curCat);
       var okQ=(!q||v.title.toLowerCase().indexOf(q)!==-1||v.sub.toLowerCase().indexOf(q)!==-1);
       return okCat&&okQ;
     });
+    var cnt=D.getElementById('w-vid-count');
+    if(cnt)cnt.textContent=list.length+' videos showing ('+all.length+' total) • Freestyles, studio sessions & visuals';
     grid.innerHTML=list.map(function(v){
       var cls=v.id===curId?'w-vid-item playing':'w-vid-item';
       return '<div class="'+cls+'" data-vid="'+v.id+'">'+
@@ -2160,7 +2196,7 @@ var lh=$$("h1,h2,p").find(function(h){var t=(h.textContent||"").trim().toLowerCa
       var card=D.createElement('div');
       card.id='w-browse-videos-card';
       card.className='w-vid-card';
-      card.innerHTML='<div><div class="w-vid-card-title">Videos &amp; Sessions</div><div class="w-vid-card-sub">Freestyles • Studio • MVs</div></div><img class="w-vid-card-thumb" src="https://i.ytimg.com/vi/MVAr4hYG7oE/hqdefault.jpg" alt="">';
+      card.innerHTML='<div><div class="w-vid-card-title">Videos &amp; Sessions</div><div class="w-vid-card-sub">32+ Freestyles • Studio • MVs</div></div><img class="w-vid-card-thumb" src="https://i.ytimg.com/vi/GNCOvFhAfRQ/hqdefault.jpg" alt="">';
       card.onclick=function(){openTheater('All');};
       browseGrid.appendChild(card);
     }
