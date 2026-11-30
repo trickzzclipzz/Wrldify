@@ -2101,12 +2101,13 @@ var lh=$$("h1,h2,p").find(function(h){var t=(h.textContent||"").trim().toLowerCa
 /*WRLDIFY_VIDSCROLL_END*/
 
 
+
 /*WRLDIFY_FAILOVER_START*/
 (function(){
   if(window.__wApiFailover)return;
   window.__wApiFailover=true;
   var D=document,W=window,DB_NAME='wrldify_vault_cache_db',STORE='api_cache';
-  var lastTitle='',lastFailSrc='',ytFallbackEl=null,isOffline=false,pollTimer=null;
+  var lastTitle='',ytFallbackEl=null,isOffline=false,pollTimer=null,urlTitleMap={};
   var AUDIUS_HOSTS=['https://api.audius.co','https://discoveryprovider.audius.co','https://discoveryprovider2.audius.co'];
 
   function openCacheDB(){
@@ -2170,9 +2171,10 @@ var lh=$$("h1,h2,p").find(function(h){var t=(h.textContent||"").trim().toLowerCa
       var txt=(btns[i].innerText||btns[i].textContent||'').trim();
       if(/^try again$/i.test(txt)){
         btns[i].click();
-        break;
+        return true;
       }
     }
+    return false;
   }
 
   var origFetch=W.fetch;
@@ -2187,7 +2189,7 @@ var lh=$$("h1,h2,p").find(function(h){var t=(h.textContent||"").trim().toLowerCa
             pollTimer=null;
             isOffline=false;
             showBadge('Vault API Back Online • Restoring Vault...','online');
-            setTimeout(clickRetryButtons,250);
+            if(!clickRetryButtons())setTimeout(function(){W.location.reload();},900);
           }
         }).catch(function(){});
     },20000);
@@ -2212,23 +2214,92 @@ var lh=$$("h1,h2,p").find(function(h){var t=(h.textContent||"").trim().toLowerCa
     if(x)x.onclick=closeYtFallback;
   }
 
+  function searchAudiusTracks(query){
+    var q=encodeURIComponent(query);
+    var idx=0;
+    function tryHost(){
+      if(idx>=AUDIUS_HOSTS.length)return Promise.resolve([]);
+      var h=AUDIUS_HOSTS[idx++];
+      return origFetch(h+'/v1/tracks/search?query='+q+'&app_name=wrldify')
+        .then(function(r){return r.json();})
+        .then(function(j){
+          var arr=(j&&j.data)||[];
+          return arr.length?arr.map(function(t){t._host=h;return t;}):tryHost();
+        }).catch(function(){return tryHost();});
+    }
+    return tryHost();
+  }
+
+  function indexSongTitles(txt){
+    try{
+      var j=JSON.parse(txt);
+      var arr=Array.isArray(j)?j:(j.results||j.songs||[]);
+      for(var i=0;i<arr.length;i++){
+        var s=arr[i];
+        if(!s)continue;
+        var title=s.name||s.title||'';
+        if(!title)continue;
+        if(s.path)urlTitleMap[s.path]=title;
+        if(s.id)urlTitleMap[String(s.id)]=title;
+      }
+    }catch(e){}
+  }
+
+  function buildAudiusCatalogResponse(u){
+    var m=u.match(/[?&](?:search|q)=([^&]+)/i);
+    var rawQ=m&&m[1]?decodeURIComponent(m[1].replace(/\+/g,' ')):'Juice WRLD unreleased';
+    var fullQ=/juice\s*wrld/i.test(rawQ)?rawQ:('Juice WRLD '+rawQ);
+    if(/\/eras\//i.test(u)){
+      return Promise.resolve(new Response(JSON.stringify([{id:1,name:'Backup Vault (Audius)'}]),{status:200,headers:{'Content-Type':'application/json'}}));
+    }
+    if(/\/categories\//i.test(u)){
+      return Promise.resolve(new Response(JSON.stringify([{id:1,name:'Backup Stream'}]),{status:200,headers:{'Content-Type':'application/json'}}));
+    }
+    return searchAudiusTracks(fullQ).then(function(tracks){
+      var mapped=[];
+      for(var i=0;i<tracks.length;i++){
+        var t=tracks[i];
+        if(!t||!t.id||t.is_streamable===false)continue;
+        var streamUrl=(t._host||'https://api.audius.co')+'/v1/tracks/'+t.id+'/stream?app_name=wrldify';
+        var dur=t.duration||180;
+        var mins=Math.floor(dur/60);
+        var secs=('0'+(dur%60)).slice(-2);
+        urlTitleMap[streamUrl]=t.title||rawQ;
+        mapped.push({
+          id:t.id,
+          name:t.title||rawQ,
+          title:t.title||rawQ,
+          category:'Backup Stream',
+          era:{id:1,name:'Backup Vault (Audius)'},
+          length:mins+':'+secs,
+          duration:dur,
+          path:streamUrl,
+          stream_url:streamUrl,
+          file_names:[streamUrl],
+          cover:(t.artwork&&(t.artwork['480x480']||t.artwork['150x150']))||''
+        });
+      }
+      showBadge('Vault API Offline • Loaded Backup Catalog ('+mapped.length+')','offline');
+      return new Response(JSON.stringify({count:mapped.length,next:null,previous:null,results:mapped}),{status:200,headers:{'Content-Type':'application/json'}});
+    });
+  }
+
   if(origFetch){
     W.fetch=function(input,init){
       var u=(typeof input==='string')?input:(input&&input.url)||'';
       var isVaultApi=u.indexOf('juicewrldapi.com')!==-1&&u.indexOf('/files/download/')===-1;
       if(!isVaultApi)return origFetch.apply(this,arguments);
 
-      function handleFailure(origRes,origErr){
+      function handleFailure(){
         isOffline=true;
         startAutoRecovery();
         return idbGet(u).then(function(cached){
           if(cached){
+            indexSongTitles(cached);
             showBadge('Vault API Offline • Loaded Cached Catalog','offline');
             return new Response(cached,{status:200,headers:{'Content-Type':'application/json'}});
           }
-          showBadge('Vault API Offline • Auto-Retrying...','offline');
-          if(origRes)return origRes;
-          throw origErr||new Error('Vault API offline');
+          return buildAudiusCatalogResponse(u);
         });
       }
 
@@ -2239,12 +2310,14 @@ var lh=$$("h1,h2,p").find(function(h){var t=(h.textContent||"").trim().toLowerCa
             if(pollTimer){clearInterval(pollTimer);pollTimer=null;}
             showBadge('Vault API Back Online','online');
           }
-          res.clone().text().then(function(txt){if(txt)idbPut(u,txt);}).catch(function(){});
+          res.clone().text().then(function(txt){
+            if(txt){idbPut(u,txt);indexSongTitles(txt);}
+          }).catch(function(){});
           return res;
         }
-        return handleFailure(res,null);
-      }).catch(function(err){
-        return handleFailure(null,err);
+        return handleFailure();
+      }).catch(function(){
+        return handleFailure();
       });
     };
   }
@@ -2261,60 +2334,48 @@ var lh=$$("h1,h2,p").find(function(h){var t=(h.textContent||"").trim().toLowerCa
     }
   },true);
 
-  function findBackupStream(title){
-    var q=encodeURIComponent('Juice WRLD '+title);
-    var idx=0;
-    function tryAudius(){
-      if(idx>=AUDIUS_HOSTS.length)return Promise.resolve(null);
-      var h=AUDIUS_HOSTS[idx++];
-      return origFetch(h+'/v1/tracks/search?query='+q+'&app_name=wrldify')
-        .then(function(r){return r.json();})
-        .then(function(j){
-          var arr=(j&&j.data)||[];
-          for(var i=0;i<arr.length;i++){
-            if(arr[i]&&arr[i].id&&arr[i].is_streamable!==false&&(!arr[i].duration||arr[i].duration>=45)){
-              return h+'/v1/tracks/'+arr[i].id+'/stream?app_name=wrldify';
-            }
-          }
-          return tryAudius();
-        }).catch(function(){return tryAudius();});
-    }
-    return tryAudius();
+  function extractTitleFromSrc(src){
+    if(urlTitleMap[src])return urlTitleMap[src];
+    try{
+      var dec=decodeURIComponent(src);
+      for(var k in urlTitleMap){
+        if(dec.indexOf(k)!==-1)return urlTitleMap[k];
+      }
+      var pm=dec.match(/[?&]path=([^&]+)/i);
+      var target=pm?pm[1]:dec;
+      var m=target.match(/\/([^\/?#]+)\.(mp3|wav|m4a|flac|ogg)/i);
+      if(m)return m[1].replace(/[_-]+/g,' ').trim();
+    }catch(ex){}
+    return lastTitle;
   }
 
-  D.addEventListener('play',function(e){
-    var el=e.target;
-    if(el&&el.tagName==='AUDIO'&&el.id!=='w-wp-vid'){
-      var s=el.currentSrc||el.src||'';
-      if(s.indexOf('juicewrldapi.com')!==-1){
-        lastFailSrc='';
-        closeYtFallback();
+  function findBackupStream(title){
+    var fullQ=/juice\s*wrld/i.test(title)?title:('Juice WRLD '+title);
+    return searchAudiusTracks(fullQ).then(function(arr){
+      for(var i=0;i<arr.length;i++){
+        if(arr[i]&&arr[i].id&&arr[i].is_streamable!==false&&(!arr[i].duration||arr[i].duration>=45)){
+          return (arr[i]._host||'https://api.audius.co')+'/v1/tracks/'+arr[i].id+'/stream?app_name=wrldify';
+        }
       }
-    }
-  },true);
+      return null;
+    });
+  }
 
-  D.addEventListener('error',function(e){
-    var el=e.target;
-    if(!el||el.tagName!=='AUDIO'||el.id==='w-wp-vid')return;
+  function triggerAudioFailover(el){
+    if(!el||el.id==='w-wp-vid')return;
     var src=el.currentSrc||el.src||'';
-    if(!src||src.indexOf('juicewrldapi.com')===-1||src===lastFailSrc)return;
-    lastFailSrc=src;
+    if(!src||src.indexOf('juicewrldapi.com')===-1||el._wLastFail===src)return;
+    el._wLastFail=src;
     isOffline=true;
     startAutoRecovery();
-    var qTitle=lastTitle;
-    if(!qTitle){
-      try{
-        var m=decodeURIComponent(src).match(/\/([^\/?#]+)\.(mp3|wav|m4a|flac|ogg)/i);
-        if(m)qTitle=m[1].replace(/[_-]+/g,' ');
-      }catch(ex){}
-    }
+    var qTitle=extractTitleFromSrc(src);
     if(!qTitle)return;
     showBadge('Vault Stream Down • Finding Backup...','offline');
     findBackupStream(qTitle).then(function(backupUrl){
       if(backupUrl){
         closeYtFallback();
         el.src=backupUrl;
-        el.play().then(function(){
+        origPlay.call(el).then(function(){
           showBadge('Playing Backup Stream: '+qTitle,'offline');
         }).catch(function(){
           openYtFallback(qTitle);
@@ -2324,6 +2385,30 @@ var lh=$$("h1,h2,p").find(function(h){var t=(h.textContent||"").trim().toLowerCa
         openYtFallback(qTitle);
       }
     });
+  }
+
+  var origPlay=HTMLMediaElement.prototype.play;
+  HTMLMediaElement.prototype.play=function(){
+    var self=this;
+    if(self.tagName==='AUDIO'&&self.id!=='w-wp-vid'&&!self._wErrHooked){
+      self._wErrHooked=true;
+      self.addEventListener('error',function(){triggerAudioFailover(self);});
+    }
+    var p=origPlay.apply(this,arguments);
+    if(p&&typeof p.catch==='function'){
+      return p.catch(function(err){
+        var s=self.currentSrc||self.src||'';
+        if(self.tagName==='AUDIO'&&s.indexOf('juicewrldapi.com')!==-1){
+          triggerAudioFailover(self);
+        }
+        throw err;
+      });
+    }
+    return p;
+  };
+
+  D.addEventListener('error',function(e){
+    if(e.target&&e.target.tagName==='AUDIO')triggerAudioFailover(e.target);
   },true);
 })();
 /*WRLDIFY_FAILOVER_END*/
