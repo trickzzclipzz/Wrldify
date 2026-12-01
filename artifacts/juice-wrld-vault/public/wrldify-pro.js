@@ -3198,8 +3198,10 @@ var lh=$$("h1,h2,p").find(function(h){var t=(h.textContent||"").trim().toLowerCa
   if(window.__wJwTributeInit)return;
   window.__wJwTributeInit=true;
   var D=document,W=window;
-  var lastMode='';
-  var cachedArt='';
+  var STATIC_LOGO="/wrldify-logo.jpg";
+  var resolvedLogo='';
+  var preloadedLogo='';
+  var lastKey='';
 
   function getTributeState(){
     var now=new Date();
@@ -3232,33 +3234,44 @@ var lh=$$("h1,h2,p").find(function(h){var t=(h.textContent||"").trim().toLowerCa
     return null;
   }
 
-  function findJuiceArt(){
-    if(cachedArt)return cachedArt;
-    var imgs=D.querySelectorAll('img');
-    for(var i=0;i<imgs.length;i++){
-      var img=imgs[i];
-      if(img.closest('#w-jw-tribute-banner'))continue;
-      var src=img.currentSrc||img.src||'';
-      if(!src||src.indexOf('data:')===0)continue;
-      var alt=(img.alt||'').toLowerCase();
-      var near=(img.parentElement&&img.parentElement.parentElement?img.parentElement.parentElement.textContent:'').toLowerCase();
-      if(/juice|legends never die|goodbye|wrld/.test(alt)||/legends never die|goodbye & good riddance|juice wrld/.test(near)){
-        if(img.naturalWidth>=40||img.width>=32){
-          cachedArt=src;
-          return src;
+  function findLogoUrl(){
+    if(preloadedLogo)return preloadedLogo;
+    var candidate=STATIC_LOGO||'';
+    if(!candidate){
+      var nodes=D.querySelectorAll('span,div,h1,a');
+      for(var i=0;i<nodes.length;i++){
+        var el=nodes[i];
+        if(el.children.length>0)continue;
+        if((el.textContent||'').trim()!=='Wrldify')continue;
+        var box=el.parentElement;
+        for(var up=0;up<3&&box;up++){
+          var im=box.querySelector('img');
+          if(im&&(im.currentSrc||im.src)){
+            candidate=im.currentSrc||im.src;
+            break;
+          }
+          box=box.parentElement;
         }
+        if(candidate)break;
       }
     }
-    for(var j=0;j<imgs.length;j++){
-      var im=imgs[j];
-      if(im.closest('#w-jw-tribute-banner'))continue;
-      var s=im.currentSrc||im.src||'';
-      if(s&&s.indexOf('http')===0&&(im.naturalWidth>=60||im.width>=40)){
-        cachedArt=s;
-        return s;
-      }
+    if(!candidate){
+      var link=D.querySelector('link[rel="apple-touch-icon"],link[rel="icon"]');
+      if(link&&link.href)candidate=link.href;
     }
-    return '';
+    if(candidate&&resolvedLogo!==candidate){
+      resolvedLogo=candidate;
+      var probe=new Image();
+      probe.onload=function(){
+        if(probe.naturalWidth>0){
+          preloadedLogo=candidate;
+          lastKey='';
+          updateTribute();
+        }
+      };
+      probe.src=candidate;
+    }
+    return preloadedLogo;
   }
 
   function findAnchor(){
@@ -3292,7 +3305,7 @@ var lh=$$("h1,h2,p").find(function(h){var t=(h.textContent||"").trim().toLowerCa
     var existing=D.getElementById('w-jw-tribute-banner');
     if(!state){
       if(existing)existing.remove();
-      lastMode='';
+      lastKey='';
       return;
     }
 
@@ -3306,21 +3319,27 @@ var lh=$$("h1,h2,p").find(function(h){var t=(h.textContent||"").trim().toLowerCa
     if(!banner){
       banner=D.createElement('div');
       banner.id='w-jw-tribute-banner';
+      banner.setAttribute('data-w-tribute','1');
       banner.style.cssText='width:100%;height:'+h+';box-sizing:border-box;margin:4px 0 18px 0;padding:0;border-radius:6px;background:rgba(255,255,255,0.08);overflow:hidden;display:flex;align-items:center;justify-content:space-between;transition:background 0.2s ease;';
       banner.onmouseenter=function(){banner.style.background='rgba(255,255,255,0.13)';};
       banner.onmouseleave=function(){banner.style.background='rgba(255,255,255,0.08)';};
       anchor.el.insertAdjacentElement(anchor.pos,banner);
     }else{
-      banner.style.height=h;
+      if(banner.style.height!==h)banner.style.height=h;
       if(!D.body.contains(banner)||banner.nextElementSibling!==anchor.el){
         anchor.el.insertAdjacentElement(anchor.pos,banner);
       }
     }
 
-    var art=findJuiceArt();
-    var artHtml=art
-      ?'<img src="'+art+'" alt="Juice WRLD" style="width:'+h+';height:'+h+';object-fit:cover;flex-shrink:0;display:block;box-shadow:4px 0 14px rgba(0,0,0,0.35);">'
-      :'<div style="width:'+h+';height:'+h+';flex-shrink:0;background:linear-gradient(135deg,#2e1065,#18181b);display:flex;align-items:center;justify-content:center;font-weight:800;font-size:15px;color:#fff;letter-spacing:0.05em;">999</div>';
+    var logo=findLogoUrl();
+    var nextKey=state.mode+'|'+(isDesk?'1':'0')+'|'+logo;
+    if(lastKey===nextKey&&banner.children.length>0)return;
+    lastKey=nextKey;
+
+    var artStyle=logo
+      ?'width:'+h+';height:'+h+';flex-shrink:0;background-color:#18181b;background-image:url("'+logo.replace(/"/g,'\"')+'");background-size:cover;background-position:center;background-repeat:no-repeat;box-shadow:4px 0 14px rgba(0,0,0,0.35);'
+      :'width:'+h+';height:'+h+';flex-shrink:0;background:linear-gradient(135deg,#2e1065,#18181b);display:flex;align-items:center;justify-content:center;font-weight:800;font-size:15px;color:#fff;letter-spacing:0.05em;';
+    var artHtml='<div style="'+artStyle+'">'+(logo?'':'999')+'</div>';
 
     var eyeColor=state.mode==='bday'?'#1ed760':'rgba(255,255,255,0.62)';
     var titleSize=isDesk?'15.5px':'13.5px';
@@ -3329,7 +3348,7 @@ var lh=$$("h1,h2,p").find(function(h){var t=(h.textContent||"").trim().toLowerCa
       ?'<span style="padding-right:18px;font-size:12px;font-weight:700;letter-spacing:0.08em;color:rgba(255,255,255,0.38);flex-shrink:0;">999</span>'
       :'';
 
-    var html='<div style="display:flex;align-items:center;min-width:0;flex:1;height:100%;">'
+    banner.innerHTML='<div style="display:flex;align-items:center;min-width:0;flex:1;height:100%;">'
       +artHtml
       +'<div style="padding:0 14px;display:flex;flex-direction:column;justify-content:center;gap:2px;min-width:0;flex:1;">'
         +'<div style="font-size:10px;font-weight:700;letter-spacing:0.1em;text-transform:uppercase;color:'+eyeColor+';white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">'+state.eyebrow+'</div>'
@@ -3338,14 +3357,9 @@ var lh=$$("h1,h2,p").find(function(h){var t=(h.textContent||"").trim().toLowerCa
       +'</div>'
       +'</div>'
       +rightHtml;
-
-    if(banner.innerHTML!==html){
-      banner.innerHTML=html;
-      lastMode=state.mode;
-    }
   }
 
-  setInterval(updateTribute,250);
+  setInterval(updateTribute,400);
   if(D.readyState==='loading')D.addEventListener('DOMContentLoaded',updateTribute);
   else updateTribute();
 })();
