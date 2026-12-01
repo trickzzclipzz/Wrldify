@@ -3198,9 +3198,6 @@ var lh=$$("h1,h2,p").find(function(h){var t=(h.textContent||"").trim().toLowerCa
   if(window.__wJwTributeInit)return;
   window.__wJwTributeInit=true;
   var D=document,W=window;
-  var STATIC_LOGO="/wrldify-logo.jpg";
-  var resolvedLogo='';
-  var preloadedLogo='';
   var lastKey='';
 
   function getTributeState(){
@@ -3234,46 +3231,6 @@ var lh=$$("h1,h2,p").find(function(h){var t=(h.textContent||"").trim().toLowerCa
     return null;
   }
 
-  function findLogoUrl(){
-    if(preloadedLogo)return preloadedLogo;
-    var candidate=STATIC_LOGO||'';
-    if(!candidate){
-      var nodes=D.querySelectorAll('span,div,h1,a');
-      for(var i=0;i<nodes.length;i++){
-        var el=nodes[i];
-        if(el.children.length>0)continue;
-        if((el.textContent||'').trim()!=='Wrldify')continue;
-        var box=el.parentElement;
-        for(var up=0;up<3&&box;up++){
-          var im=box.querySelector('img');
-          if(im&&(im.currentSrc||im.src)){
-            candidate=im.currentSrc||im.src;
-            break;
-          }
-          box=box.parentElement;
-        }
-        if(candidate)break;
-      }
-    }
-    if(!candidate){
-      var link=D.querySelector('link[rel="apple-touch-icon"],link[rel="icon"]');
-      if(link&&link.href)candidate=link.href;
-    }
-    if(candidate&&resolvedLogo!==candidate){
-      resolvedLogo=candidate;
-      var probe=new Image();
-      probe.onload=function(){
-        if(probe.naturalWidth>0){
-          preloadedLogo=candidate;
-          lastKey='';
-          updateTribute();
-        }
-      };
-      probe.src=candidate;
-    }
-    return preloadedLogo;
-  }
-
   function findAnchor(){
     var headings=D.querySelectorAll('h1,h2,h3,div,p');
     for(var i=0;i<headings.length;i++){
@@ -3302,9 +3259,9 @@ var lh=$$("h1,h2,p").find(function(h){var t=(h.textContent||"").trim().toLowerCa
 
   function updateTribute(){
     var state=getTributeState();
-    var existing=D.getElementById('w-jw-tribute-banner');
+    var banner=D.getElementById('w-jw-tribute-banner');
     if(!state){
-      if(existing)existing.remove();
+      if(banner)banner.remove();
       lastKey='';
       return;
     }
@@ -3313,50 +3270,91 @@ var lh=$$("h1,h2,p").find(function(h){var t=(h.textContent||"").trim().toLowerCa
     if(!anchor)return;
 
     var isDesk=W.innerWidth>=768;
-    var h=isDesk?'68px':'60px';
+    var px=isDesk?68:60;
 
-    var banner=existing;
     if(!banner){
       banner=D.createElement('div');
       banner.id='w-jw-tribute-banner';
       banner.setAttribute('data-w-tribute','1');
-      banner.style.cssText='width:100%;height:'+h+';box-sizing:border-box;margin:4px 0 18px 0;padding:0;border-radius:6px;background:rgba(255,255,255,0.08);overflow:hidden;display:flex;align-items:center;justify-content:space-between;transition:background 0.2s ease;';
+      banner.style.cssText='width:100%;height:'+px+'px;box-sizing:border-box;margin:4px 0 18px 0;padding:0;border-radius:6px;background:rgba(255,255,255,0.08);overflow:hidden;display:flex;align-items:center;justify-content:space-between;transition:background 0.2s ease;';
       banner.onmouseenter=function(){banner.style.background='rgba(255,255,255,0.13)';};
       banner.onmouseleave=function(){banner.style.background='rgba(255,255,255,0.08)';};
+
+      var left=D.createElement('div');
+      left.style.cssText='display:flex;align-items:center;min-width:0;flex:1;height:100%;';
+
+      var img=D.createElement('img');
+      img.id='w-jw-tribute-img';
+      img.src='/wrldify-logo.jpg';
+      img.alt='Juice WRLD';
+      img.setAttribute('data-w-fixed','1');
+      img.style.cssText='width:'+px+'px;min-width:'+px+'px;height:'+px+'px;flex:0 0 '+px+'px;object-fit:cover;display:block;box-shadow:4px 0 14px rgba(0,0,0,0.35);';
+
+      var info=D.createElement('div');
+      info.style.cssText='padding:0 14px;display:flex;flex-direction:column;justify-content:center;gap:2px;min-width:0;flex:1;';
+
+      var eye=D.createElement('div');
+      eye.id='w-jw-tribute-eye';
+      eye.style.cssText='font-size:10px;font-weight:700;letter-spacing:0.1em;text-transform:uppercase;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;';
+
+      var title=D.createElement('div');
+      title.id='w-jw-tribute-title';
+      title.style.cssText='font-weight:700;color:#ffffff;letter-spacing:-0.015em;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;';
+
+      var sub=D.createElement('div');
+      sub.id='w-jw-tribute-sub';
+      sub.style.cssText='font-weight:500;color:rgba(255,255,255,0.66);line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;';
+
+      info.appendChild(eye);
+      info.appendChild(title);
+      info.appendChild(sub);
+      left.appendChild(img);
+      left.appendChild(info);
+      banner.appendChild(left);
+
+      var tag=D.createElement('span');
+      tag.id='w-jw-tribute-tag';
+      tag.textContent='999';
+      tag.style.cssText='padding-right:18px;font-size:12px;font-weight:700;letter-spacing:0.08em;color:rgba(255,255,255,0.38);flex-shrink:0;';
+      banner.appendChild(tag);
+
       anchor.el.insertAdjacentElement(anchor.pos,banner);
-    }else{
-      if(banner.style.height!==h)banner.style.height=h;
-      if(!D.body.contains(banner)||banner.nextElementSibling!==anchor.el){
-        anchor.el.insertAdjacentElement(anchor.pos,banner);
-      }
+      lastKey='';
+    }else if(!D.body.contains(banner)||banner.nextElementSibling!==anchor.el){
+      anchor.el.insertAdjacentElement(anchor.pos,banner);
     }
 
-    var logo=findLogoUrl();
-    var nextKey=state.mode+'|'+(isDesk?'1':'0')+'|'+logo;
-    if(lastKey===nextKey&&banner.children.length>0)return;
-    lastKey=nextKey;
+    var key=state.mode+'|'+(isDesk?'1':'0');
+    if(lastKey===key)return;
+    lastKey=key;
 
-    var artStyle=logo
-      ?'width:'+h+';height:'+h+';flex-shrink:0;background-color:#18181b;background-image:url("'+logo.replace(/"/g,'\"')+'");background-size:cover;background-position:center;background-repeat:no-repeat;box-shadow:4px 0 14px rgba(0,0,0,0.35);'
-      :'width:'+h+';height:'+h+';flex-shrink:0;background:linear-gradient(135deg,#2e1065,#18181b);display:flex;align-items:center;justify-content:center;font-weight:800;font-size:15px;color:#fff;letter-spacing:0.05em;';
-    var artHtml='<div style="'+artStyle+'">'+(logo?'':'999')+'</div>';
-
-    var eyeColor=state.mode==='bday'?'#1ed760':'rgba(255,255,255,0.62)';
-    var titleSize=isDesk?'15.5px':'13.5px';
-    var subSize=isDesk?'12.5px':'11.5px';
-    var rightHtml=isDesk
-      ?'<span style="padding-right:18px;font-size:12px;font-weight:700;letter-spacing:0.08em;color:rgba(255,255,255,0.38);flex-shrink:0;">999</span>'
-      :'';
-
-    banner.innerHTML='<div style="display:flex;align-items:center;min-width:0;flex:1;height:100%;">'
-      +artHtml
-      +'<div style="padding:0 14px;display:flex;flex-direction:column;justify-content:center;gap:2px;min-width:0;flex:1;">'
-        +'<div style="font-size:10px;font-weight:700;letter-spacing:0.1em;text-transform:uppercase;color:'+eyeColor+';white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">'+state.eyebrow+'</div>'
-        +'<div style="font-size:'+titleSize+';font-weight:700;color:#ffffff;letter-spacing:-0.015em;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">'+state.title+'</div>'
-        +'<div style="font-size:'+subSize+';font-weight:500;color:rgba(255,255,255,0.66);line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">'+state.sub+'</div>'
-      +'</div>'
-      +'</div>'
-      +rightHtml;
+    banner.style.height=px+'px';
+    var imgEl=D.getElementById('w-jw-tribute-img');
+    if(imgEl){
+      imgEl.style.width=px+'px';
+      imgEl.style.minWidth=px+'px';
+      imgEl.style.height=px+'px';
+      imgEl.style.flex='0 0 '+px+'px';
+    }
+    var eyeEl=D.getElementById('w-jw-tribute-eye');
+    if(eyeEl){
+      eyeEl.textContent=state.eyebrow;
+      eyeEl.style.color=state.mode==='bday'?'#1ed760':'rgba(255,255,255,0.62)';
+    }
+    var titleEl=D.getElementById('w-jw-tribute-title');
+    if(titleEl){
+      titleEl.textContent=state.title;
+      titleEl.style.fontSize=isDesk?'15.5px':'13.5px';
+    }
+    var subEl=D.getElementById('w-jw-tribute-sub');
+    if(subEl){
+      subEl.textContent=state.sub;
+      subEl.style.fontSize=isDesk?'12.5px':'11.5px';
+    }
+    var tagEl=D.getElementById('w-jw-tribute-tag');
+    if(tagEl){
+      tagEl.style.display=isDesk?'inline':'none';
+    }
   }
 
   setInterval(updateTribute,400);
