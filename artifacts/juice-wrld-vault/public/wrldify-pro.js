@@ -3055,7 +3055,8 @@ var lh=$$("h1,h2,p").find(function(h){var t=(h.textContent||"").trim().toLowerCa
   window.__wVisitCounterInit=true;
   var D=document,W=window;
   var totalVisits=null;
-  var fetched=false;
+  var initialPosted=false;
+  var inFlight=false;
 
   function formatVisits(n){
     return Number(n||0).toLocaleString('en-US');
@@ -3076,7 +3077,7 @@ var lh=$$("h1,h2,p").find(function(h){var t=(h.textContent||"").trim().toLowerCa
       if(!badge){
         badge=D.createElement('div');
         badge.id='w-vault-visit-counter';
-        badge.style.cssText='margin-top:6px;display:inline-flex;align-items:center;gap:6px;font-size:12.5px;font-weight:500;color:rgba(255,255,255,0.78);letter-spacing:0.01em;';
+        badge.style.cssText='margin-top:6px;display:inline-flex;align-items:center;gap:6px;font-size:12.5px;font-weight:500;color:rgba(255,255,255,0.78);letter-spacing:0.01em;transition:transform 0.25s ease,color 0.25s ease;';
         el.insertAdjacentElement('afterend',badge);
       }else if(badge.previousElementSibling!==el){
         el.insertAdjacentElement('afterend',badge);
@@ -3084,41 +3085,62 @@ var lh=$$("h1,h2,p").find(function(h){var t=(h.textContent||"").trim().toLowerCa
 
       var label=formatVisits(totalVisits)+(totalVisits===1?' visit':' visits');
       var nextHtml='<span style="width:7px;height:7px;border-radius:999px;background:#a855f7;box-shadow:0 0 8px rgba(168,85,247,0.85);display:inline-block;flex-shrink:0;"></span><span>'+label+'</span>';
-      if(badge.innerHTML!==nextHtml)badge.innerHTML=nextHtml;
+      if(badge.innerHTML!==nextHtml){
+        badge.innerHTML=nextHtml;
+        badge.style.color='#e9d5ff';
+        badge.style.transform='scale(1.04)';
+        setTimeout(function(){
+          var b=D.getElementById('w-vault-visit-counter');
+          if(b){b.style.color='rgba(255,255,255,0.78)';b.style.transform='scale(1)';}
+        },450);
+      }
       break;
     }
   }
 
-  function loadVisits(){
-    if(fetched)return;
-    fetched=true;
+  function syncVisits(isInitial){
+    if(inFlight)return;
+    if(!isInitial&&D.hidden)return;
+    inFlight=true;
     var alreadyCounted=false;
     try{alreadyCounted=!!sessionStorage.getItem('w_visit_counted_v1');}catch(e){}
-    var method=alreadyCounted?'GET':'POST';
-    fetch('/api/visits',{method:method,headers:{'accept':'application/json'}})
+    var shouldPost=isInitial&&!initialPosted&&!alreadyCounted;
+    if(isInitial)initialPosted=true;
+    var method=shouldPost?'POST':'GET';
+    fetch('/api/visits?t='+Date.now(),{method:method,cache:'no-store',headers:{'accept':'application/json'}})
       .then(function(res){return res.ok?res.json():null;})
       .then(function(data){
+        inFlight=false;
         if(data&&typeof data.visits==='number'){
-          totalVisits=data.visits;
+          if(totalVisits===null||data.visits>=totalVisits){
+            totalVisits=data.visits;
+          }
           try{
             localStorage.setItem('w_last_visits',String(totalVisits));
-            if(!alreadyCounted)sessionStorage.setItem('w_visit_counted_v1','1');
+            if(shouldPost)sessionStorage.setItem('w_visit_counted_v1','1');
           }catch(e){}
           renderCounter();
         }
       })
       .catch(function(){
-        try{
-          var cached=localStorage.getItem('w_last_visits');
-          if(cached!==null){
-            totalVisits=Number(cached)||0;
-            renderCounter();
-          }
-        }catch(e){}
+        inFlight=false;
+        if(totalVisits===null){
+          try{
+            var cached=localStorage.getItem('w_last_visits');
+            if(cached!==null){
+              totalVisits=Number(cached)||0;
+              renderCounter();
+            }
+          }catch(e){}
+        }
       });
   }
 
-  loadVisits();
+  syncVisits(true);
+  setInterval(function(){syncVisits(false);},5000);
+  D.addEventListener('visibilitychange',function(){
+    if(!D.hidden)syncVisits(false);
+  });
   setInterval(renderCounter,700);
   if(D.readyState==='loading')D.addEventListener('DOMContentLoaded',renderCounter);
   else renderCounter();
