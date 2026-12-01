@@ -3436,3 +3436,97 @@ var lh=$$("h1,h2,p").find(function(h){var t=(h.textContent||"").trim().toLowerCa
   if(D.readyState==='loading')D.addEventListener('DOMContentLoaded',syncGreeting);
 })();
 /*WRLDIFY_GREETING_USER_END*/
+/*WRLDIFY_FAVICON_FIX_START*/
+(function(){
+  if(window.__wFaviconFixInit)return;
+  window.__wFaviconFixInit=true;
+  var D=document;
+  var cleanDataUrl='';
+  var applying=false;
+
+  function applyIcon(url){
+    if(!url||applying)return;
+    applying=true;
+    try{
+      var head=D.head||D.getElementsByTagName('head')[0];
+      if(!head)return;
+      var links=head.querySelectorAll('link[rel~="icon"]');
+      if(!links.length){
+        var ln=D.createElement('link');
+        ln.rel='icon';
+        ln.type='image/png';
+        ln.href=url;
+        head.appendChild(ln);
+      }else{
+        for(var i=0;i<links.length;i++){
+          if(links[i].getAttribute('href')!==url){
+            links[i].type='image/png';
+            links[i].href=url;
+          }
+        }
+      }
+    }finally{
+      applying=false;
+    }
+  }
+
+  function buildCleanFavicon(){
+    var img=new Image();
+    img.crossOrigin='anonymous';
+    img.onload=function(){
+      var w=img.naturalWidth||img.width;
+      var h=img.naturalHeight||img.height;
+      if(!w||!h)return;
+      var size=128;
+      var c=D.createElement('canvas');
+      c.width=size;
+      c.height=size;
+      var ctx=c.getContext('2d');
+      if(!ctx)return;
+
+      ctx.clearRect(0,0,size,size);
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(size/2,size/2,(size/2)-2,0,Math.PI*2);
+      ctx.closePath();
+      ctx.clip();
+
+      var side=Math.min(w,h);
+      var trimTop=Math.round(side*0.07);
+      var trimSide=Math.round(side*0.04);
+      var sx=Math.max(0,Math.floor((w-side)/2)+trimSide);
+      var sy=Math.max(0,Math.floor((h-side)/2)+trimTop);
+      var sSize=Math.max(1,side-trimSide*2);
+      if(sy+sSize>h)sSize=h-sy;
+
+      ctx.drawImage(img,sx,sy,sSize,sSize,0,0,size,size);
+      ctx.restore();
+
+      try{
+        cleanDataUrl=c.toDataURL('image/png');
+        applyIcon(cleanDataUrl);
+      }catch(e){}
+    };
+    img.src='/wrldify-logo.jpg?v=2';
+  }
+
+  function startObserver(){
+    var head=D.head||D.getElementsByTagName('head')[0];
+    if(!head)return;
+    var obs=new MutationObserver(function(){
+      if(cleanDataUrl)applyIcon(cleanDataUrl);
+    });
+    obs.observe(head,{childList:true,subtree:true,attributes:true,attributeFilter:['href','rel']});
+  }
+
+  if(D.readyState==='loading'){
+    D.addEventListener('DOMContentLoaded',function(){
+      buildCleanFavicon();
+      startObserver();
+    });
+  }else{
+    buildCleanFavicon();
+    startObserver();
+  }
+})();
+/*WRLDIFY_FAVICON_FIX_END*/
