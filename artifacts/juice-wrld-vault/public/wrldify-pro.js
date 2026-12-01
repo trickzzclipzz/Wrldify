@@ -3146,3 +3146,116 @@ var lh=$$("h1,h2,p").find(function(h){var t=(h.textContent||"").trim().toLowerCa
   else renderCounter();
 })();
 /*WRLDIFY_VISIT_COUNTER_END*/
+/*WRLDIFY_JW_TRIBUTE_START*/
+(function(){
+  if(window.__wJwTributeInit)return;
+  window.__wJwTributeInit=true;
+  var D=document;
+  var lastMode='';
+
+  function getTributeState(){
+    var now=new Date();
+    var m=now.getMonth();
+    var d=now.getDate();
+    if(m===11&&d===1){
+      return {
+        mode:'early',
+        text:'Happy Early Birthday, Juice WRLD (Jarad Anthony Higgins)'
+      };
+    }
+    if(m===11&&d===2){
+      return {
+        mode:'bday',
+        text:'Happy Birthday, Juice WRLD (Jarad Anthony Higgins)'
+      };
+    }
+    if(m===11&&d>=3&&d<=8){
+      return {
+        mode:'memorial',
+        text:'999 Forever \u2022 Jarad Anthony Higgins (1998 \u2013 2019)'
+      };
+    }
+    return null;
+  }
+
+  function findAnchor(){
+    var headings=D.querySelectorAll('h1,h2,h3,div,p');
+    for(var i=0;i<headings.length;i++){
+      var el=headings[i];
+      if(el.children.length>1)continue;
+      var txt=(el.textContent||'').trim();
+      if(/^(Good morning|Good afternoon|Good evening)$/i.test(txt)){
+        var r=el.getBoundingClientRect();
+        if(r.width>0&&r.height>0)return {el:el,pos:'beforebegin'};
+      }
+    }
+    var nodes=D.querySelectorAll('p,span,div');
+    for(var j=0;j<nodes.length;j++){
+      var v=nodes[j];
+      if(v.children.length>1)continue;
+      if((v.textContent||'').trim()==='Verified vault'){
+        var vr=v.getBoundingClientRect();
+        if(vr.width>0&&vr.height>0){
+          var card=v.closest('[data-w-hero="1"]')||v.parentElement;
+          if(card)return {el:card,pos:'beforebegin'};
+        }
+      }
+    }
+    return null;
+  }
+
+  function updateTribute(){
+    var state=getTributeState();
+    var existing=D.getElementById('w-jw-tribute-banner');
+    if(!state){
+      if(existing)existing.remove();
+      lastMode='';
+      return;
+    }
+
+    var anchor=findAnchor();
+    if(!anchor)return;
+
+    var banner=existing;
+    if(!banner){
+      banner=D.createElement('div');
+      banner.id='w-jw-tribute-banner';
+      banner.style.cssText='width:100%;box-sizing:border-box;margin:4px 0 14px 0;padding:11px 14px;border-radius:14px;background:linear-gradient(135deg,rgba(168,85,247,0.18),rgba(24,24,32,0.72));border:1px solid rgba(168,85,247,0.38);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);display:flex;align-items:center;justify-content:space-between;gap:10px;box-shadow:0 6px 20px rgba(0,0,0,0.28);transition:all 0.35s ease;';
+      anchor.el.insertAdjacentElement(anchor.pos,banner);
+    }else if(!D.body.contains(banner)||banner.nextElementSibling!==anchor.el){
+      anchor.el.insertAdjacentElement(anchor.pos,banner);
+    }
+
+    var isBday=state.mode==='bday';
+    var badgeBg=isBday?'rgba(250,204,21,0.2)':'rgba(168,85,247,0.24)';
+    var badgeBorder=isBday?'rgba(250,204,21,0.55)':'rgba(168,85,247,0.5)';
+    var badgeColor=isBday?'#fef08a':'#e9d5ff';
+
+    var html='<div style="display:flex;align-items:center;gap:9px;min-width:0;">'
+      +'<span style="width:8px;height:8px;border-radius:999px;background:'+(isBday?'#facc15':'#a855f7')+';box-shadow:0 0 10px '+(isBday?'rgba(250,204,21,0.9)':'rgba(168,85,247,0.9)')+';flex-shrink:0;"></span>'
+      +'<span style="font-size:13px;font-weight:600;color:#ffffff;line-height:1.35;letter-spacing:0.01em;">'+state.text+'</span>'
+      +'</div>'
+      +'<span style="padding:3px 9px;border-radius:999px;background:'+badgeBg+';border:1px solid '+badgeBorder+';color:'+badgeColor+';font-size:11px;font-weight:700;letter-spacing:0.06em;flex-shrink:0;">999</span>';
+
+    if(banner.innerHTML!==html){
+      banner.innerHTML=html;
+      if(lastMode&&lastMode!==state.mode){
+        banner.style.borderColor='rgba(250,204,21,0.75)';
+        banner.style.boxShadow='0 0 24px rgba(168,85,247,0.55)';
+        setTimeout(function(){
+          var b=D.getElementById('w-jw-tribute-banner');
+          if(b){
+            b.style.borderColor='rgba(168,85,247,0.38)';
+            b.style.boxShadow='0 6px 20px rgba(0,0,0,0.28)';
+          }
+        },1500);
+      }
+      lastMode=state.mode;
+    }
+  }
+
+  setInterval(updateTribute,250);
+  if(D.readyState==='loading')D.addEventListener('DOMContentLoaded',updateTribute);
+  else updateTribute();
+})();
+/*WRLDIFY_JW_TRIBUTE_END*/
