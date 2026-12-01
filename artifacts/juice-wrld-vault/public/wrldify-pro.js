@@ -3146,119 +3146,6 @@ var lh=$$("h1,h2,p").find(function(h){var t=(h.textContent||"").trim().toLowerCa
   else renderCounter();
 })();
 /*WRLDIFY_VISIT_COUNTER_END*/
-/*WRLDIFY_JW_TRIBUTE_START*/
-(function(){
-  if(window.__wJwTributeInit)return;
-  window.__wJwTributeInit=true;
-  var D=document;
-  var lastMode='';
-
-  function getTributeState(){
-    var now=new Date();
-    var m=now.getMonth();
-    var d=now.getDate();
-    if(m===11&&d===1){
-      return {
-        mode:'early',
-        text:'Happy Early Birthday, Juice WRLD (Jarad Anthony Higgins)'
-      };
-    }
-    if(m===11&&d===2){
-      return {
-        mode:'bday',
-        text:'Happy Birthday, Juice WRLD (Jarad Anthony Higgins)'
-      };
-    }
-    if(m===11&&d>=3&&d<=8){
-      return {
-        mode:'memorial',
-        text:'999 Forever \u2022 Jarad Anthony Higgins (1998 \u2013 2019)'
-      };
-    }
-    return null;
-  }
-
-  function findAnchor(){
-    var headings=D.querySelectorAll('h1,h2,h3,div,p');
-    for(var i=0;i<headings.length;i++){
-      var el=headings[i];
-      if(el.children.length>1)continue;
-      var txt=(el.textContent||'').trim();
-      if(/^(Good morning|Good afternoon|Good evening)$/i.test(txt)){
-        var r=el.getBoundingClientRect();
-        if(r.width>0&&r.height>0)return {el:el,pos:'beforebegin'};
-      }
-    }
-    var nodes=D.querySelectorAll('p,span,div');
-    for(var j=0;j<nodes.length;j++){
-      var v=nodes[j];
-      if(v.children.length>1)continue;
-      if((v.textContent||'').trim()==='Verified vault'){
-        var vr=v.getBoundingClientRect();
-        if(vr.width>0&&vr.height>0){
-          var card=v.closest('[data-w-hero="1"]')||v.parentElement;
-          if(card)return {el:card,pos:'beforebegin'};
-        }
-      }
-    }
-    return null;
-  }
-
-  function updateTribute(){
-    var state=getTributeState();
-    var existing=D.getElementById('w-jw-tribute-banner');
-    if(!state){
-      if(existing)existing.remove();
-      lastMode='';
-      return;
-    }
-
-    var anchor=findAnchor();
-    if(!anchor)return;
-
-    var banner=existing;
-    if(!banner){
-      banner=D.createElement('div');
-      banner.id='w-jw-tribute-banner';
-      banner.style.cssText='width:100%;box-sizing:border-box;margin:4px 0 14px 0;padding:11px 14px;border-radius:14px;background:linear-gradient(135deg,rgba(168,85,247,0.18),rgba(24,24,32,0.72));border:1px solid rgba(168,85,247,0.38);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);display:flex;align-items:center;justify-content:space-between;gap:10px;box-shadow:0 6px 20px rgba(0,0,0,0.28);transition:all 0.35s ease;';
-      anchor.el.insertAdjacentElement(anchor.pos,banner);
-    }else if(!D.body.contains(banner)||banner.nextElementSibling!==anchor.el){
-      anchor.el.insertAdjacentElement(anchor.pos,banner);
-    }
-
-    var isBday=state.mode==='bday';
-    var badgeBg=isBday?'rgba(250,204,21,0.2)':'rgba(168,85,247,0.24)';
-    var badgeBorder=isBday?'rgba(250,204,21,0.55)':'rgba(168,85,247,0.5)';
-    var badgeColor=isBday?'#fef08a':'#e9d5ff';
-
-    var html='<div style="display:flex;align-items:center;gap:9px;min-width:0;">'
-      +'<span style="width:8px;height:8px;border-radius:999px;background:'+(isBday?'#facc15':'#a855f7')+';box-shadow:0 0 10px '+(isBday?'rgba(250,204,21,0.9)':'rgba(168,85,247,0.9)')+';flex-shrink:0;"></span>'
-      +'<span style="font-size:13px;font-weight:600;color:#ffffff;line-height:1.35;letter-spacing:0.01em;">'+state.text+'</span>'
-      +'</div>'
-      +'<span style="padding:3px 9px;border-radius:999px;background:'+badgeBg+';border:1px solid '+badgeBorder+';color:'+badgeColor+';font-size:11px;font-weight:700;letter-spacing:0.06em;flex-shrink:0;">999</span>';
-
-    if(banner.innerHTML!==html){
-      banner.innerHTML=html;
-      if(lastMode&&lastMode!==state.mode){
-        banner.style.borderColor='rgba(250,204,21,0.75)';
-        banner.style.boxShadow='0 0 24px rgba(168,85,247,0.55)';
-        setTimeout(function(){
-          var b=D.getElementById('w-jw-tribute-banner');
-          if(b){
-            b.style.borderColor='rgba(168,85,247,0.38)';
-            b.style.boxShadow='0 6px 20px rgba(0,0,0,0.28)';
-          }
-        },1500);
-      }
-      lastMode=state.mode;
-    }
-  }
-
-  setInterval(updateTribute,250);
-  if(D.readyState==='loading')D.addEventListener('DOMContentLoaded',updateTribute);
-  else updateTribute();
-})();
-/*WRLDIFY_JW_TRIBUTE_END*/
 /*WRLDIFY_HERO_CLEANUP_START*/
 (function(){
   if(window.__wHeroCleanupInit)return;
@@ -3306,3 +3193,160 @@ var lh=$$("h1,h2,p").find(function(h){var t=(h.textContent||"").trim().toLowerCa
   if(D.readyState==='loading')D.addEventListener('DOMContentLoaded',cleanVerifiedBlock);
 })();
 /*WRLDIFY_HERO_CLEANUP_END*/
+/*WRLDIFY_JW_TRIBUTE_START*/
+(function(){
+  if(window.__wJwTributeInit)return;
+  window.__wJwTributeInit=true;
+  var D=document,W=window;
+  var lastMode='';
+  var cachedArt='';
+
+  function getTributeState(){
+    var now=new Date();
+    var m=now.getMonth();
+    var d=now.getDate();
+    if(m===11&&d===1){
+      return {
+        mode:'early',
+        eyebrow:'999 \u2022 ARTIST TRIBUTE',
+        title:'Happy Early Birthday, Juice WRLD',
+        sub:'Jarad Anthony Higgins \u2022 Dec 2, 1998 \u2013 Dec 8, 2019'
+      };
+    }
+    if(m===11&&d===2){
+      return {
+        mode:'bday',
+        eyebrow:'DECEMBER 2 \u2022 999',
+        title:'Happy Birthday, Juice WRLD',
+        sub:'Jarad Anthony Higgins \u2022 Dec 2, 1998 \u2013 Dec 8, 2019'
+      };
+    }
+    if(m===11&&d>=3&&d<=8){
+      return {
+        mode:'memorial',
+        eyebrow:'999 FOREVER \u2022 IN LOVING MEMORY',
+        title:'Remembering Juice WRLD',
+        sub:'Jarad Anthony Higgins \u2022 Dec 2, 1998 \u2013 Dec 8, 2019'
+      };
+    }
+    return null;
+  }
+
+  function findJuiceArt(){
+    if(cachedArt)return cachedArt;
+    var imgs=D.querySelectorAll('img');
+    for(var i=0;i<imgs.length;i++){
+      var img=imgs[i];
+      if(img.closest('#w-jw-tribute-banner'))continue;
+      var src=img.currentSrc||img.src||'';
+      if(!src||src.indexOf('data:')===0)continue;
+      var alt=(img.alt||'').toLowerCase();
+      var near=(img.parentElement&&img.parentElement.parentElement?img.parentElement.parentElement.textContent:'').toLowerCase();
+      if(/juice|legends never die|goodbye|wrld/.test(alt)||/legends never die|goodbye & good riddance|juice wrld/.test(near)){
+        if(img.naturalWidth>=40||img.width>=32){
+          cachedArt=src;
+          return src;
+        }
+      }
+    }
+    for(var j=0;j<imgs.length;j++){
+      var im=imgs[j];
+      if(im.closest('#w-jw-tribute-banner'))continue;
+      var s=im.currentSrc||im.src||'';
+      if(s&&s.indexOf('http')===0&&(im.naturalWidth>=60||im.width>=40)){
+        cachedArt=s;
+        return s;
+      }
+    }
+    return '';
+  }
+
+  function findAnchor(){
+    var headings=D.querySelectorAll('h1,h2,h3,div,p');
+    for(var i=0;i<headings.length;i++){
+      var el=headings[i];
+      if(el.children.length>1)continue;
+      var txt=(el.textContent||'').trim();
+      if(/^(Good morning|Good afternoon|Good evening)$/i.test(txt)){
+        var r=el.getBoundingClientRect();
+        if(r.width>0&&r.height>0)return {el:el,pos:'beforebegin'};
+      }
+    }
+    var nodes=D.querySelectorAll('p,span,div');
+    for(var j=0;j<nodes.length;j++){
+      var v=nodes[j];
+      if(v.children.length>1)continue;
+      if((v.textContent||'').trim()==='Verified vault'){
+        var vr=v.getBoundingClientRect();
+        if(vr.width>0&&vr.height>0){
+          var card=v.closest('[data-w-hero="1"]')||v.parentElement;
+          if(card)return {el:card,pos:'beforebegin'};
+        }
+      }
+    }
+    return null;
+  }
+
+  function updateTribute(){
+    var state=getTributeState();
+    var existing=D.getElementById('w-jw-tribute-banner');
+    if(!state){
+      if(existing)existing.remove();
+      lastMode='';
+      return;
+    }
+
+    var anchor=findAnchor();
+    if(!anchor)return;
+
+    var isDesk=W.innerWidth>=768;
+    var h=isDesk?'68px':'60px';
+
+    var banner=existing;
+    if(!banner){
+      banner=D.createElement('div');
+      banner.id='w-jw-tribute-banner';
+      banner.style.cssText='width:100%;height:'+h+';box-sizing:border-box;margin:4px 0 18px 0;padding:0;border-radius:6px;background:rgba(255,255,255,0.08);overflow:hidden;display:flex;align-items:center;justify-content:space-between;transition:background 0.2s ease;';
+      banner.onmouseenter=function(){banner.style.background='rgba(255,255,255,0.13)';};
+      banner.onmouseleave=function(){banner.style.background='rgba(255,255,255,0.08)';};
+      anchor.el.insertAdjacentElement(anchor.pos,banner);
+    }else{
+      banner.style.height=h;
+      if(!D.body.contains(banner)||banner.nextElementSibling!==anchor.el){
+        anchor.el.insertAdjacentElement(anchor.pos,banner);
+      }
+    }
+
+    var art=findJuiceArt();
+    var artHtml=art
+      ?'<img src="'+art+'" alt="Juice WRLD" style="width:'+h+';height:'+h+';object-fit:cover;flex-shrink:0;display:block;box-shadow:4px 0 14px rgba(0,0,0,0.35);">'
+      :'<div style="width:'+h+';height:'+h+';flex-shrink:0;background:linear-gradient(135deg,#2e1065,#18181b);display:flex;align-items:center;justify-content:center;font-weight:800;font-size:15px;color:#fff;letter-spacing:0.05em;">999</div>';
+
+    var eyeColor=state.mode==='bday'?'#1ed760':'rgba(255,255,255,0.62)';
+    var titleSize=isDesk?'15.5px':'13.5px';
+    var subSize=isDesk?'12.5px':'11.5px';
+    var rightHtml=isDesk
+      ?'<span style="padding-right:18px;font-size:12px;font-weight:700;letter-spacing:0.08em;color:rgba(255,255,255,0.38);flex-shrink:0;">999</span>'
+      :'';
+
+    var html='<div style="display:flex;align-items:center;min-width:0;flex:1;height:100%;">'
+      +artHtml
+      +'<div style="padding:0 14px;display:flex;flex-direction:column;justify-content:center;gap:2px;min-width:0;flex:1;">'
+        +'<div style="font-size:10px;font-weight:700;letter-spacing:0.1em;text-transform:uppercase;color:'+eyeColor+';white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">'+state.eyebrow+'</div>'
+        +'<div style="font-size:'+titleSize+';font-weight:700;color:#ffffff;letter-spacing:-0.015em;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">'+state.title+'</div>'
+        +'<div style="font-size:'+subSize+';font-weight:500;color:rgba(255,255,255,0.66);line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">'+state.sub+'</div>'
+      +'</div>'
+      +'</div>'
+      +rightHtml;
+
+    if(banner.innerHTML!==html){
+      banner.innerHTML=html;
+      lastMode=state.mode;
+    }
+  }
+
+  setInterval(updateTribute,250);
+  if(D.readyState==='loading')D.addEventListener('DOMContentLoaded',updateTribute);
+  else updateTribute();
+})();
+/*WRLDIFY_JW_TRIBUTE_END*/
