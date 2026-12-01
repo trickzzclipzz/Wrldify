@@ -2980,39 +2980,14 @@ var lh=$$("h1,h2,p").find(function(h){var t=(h.textContent||"").trim().toLowerCa
 
   function ensureLaunchers(){
     if(!D.body)return;
+    var oldDeskG=D.getElementById('w-desk-gear-btn');
+    if(oldDeskG)oldDeskG.remove();
+
     if(W.innerWidth>=768){
       var mobG=D.getElementById('w-mob-gear-btn');
       if(mobG)mobG.remove();
       var mobW=D.getElementById('w-mob-lib-wp');
       if(mobW)mobW.remove();
-
-      var g=D.getElementById('w-desk-gear-btn');
-      if(!g){
-        g=D.createElement('button');
-        g.id='w-desk-gear-btn';
-        g.type='button';
-        g.title='Settings & Wallpaper (Ctrl+,)';
-        g.setAttribute('aria-label','Settings and Wallpaper');
-        g.innerHTML=GEAR_SVG;
-        g.style.cssText='position:fixed;top:12px;right:126px;width:36px;height:36px;border-radius:999px;border:1px solid rgba(255,255,255,0.22);background:rgba(28,28,34,0.92);color:#fff;display:flex;align-items:center;justify-content:center;cursor:pointer;z-index:2147483646;backdrop-filter:blur(12px);';
-        g.onclick=openSettings;
-        D.body.appendChild(g);
-      }
-
-      var acctBtn=null;
-      var btns=D.querySelectorAll('button,a,[role="button"]');
-      for(var i=0;i<btns.length;i++){
-        var el=btns[i];
-        if(el.id==='w-desk-gear-btn')continue;
-        var r=el.getBoundingClientRect();
-        if(r.width>30&&r.height>20&&r.top>=0&&r.top<70&&r.right>W.innerWidth-160){
-          if(!acctBtn||r.left<acctBtn.left)acctBtn=r;
-        }
-      }
-      if(acctBtn){
-        g.style.right=Math.max(115,Math.round(W.innerWidth-acctBtn.left+10))+'px';
-        g.style.top=Math.max(8,Math.round(acctBtn.top+(acctBtn.height-36)/2))+'px';
-      }
 
       if(!D.getElementById('w-desk-lib-wp')){
         var chips=D.querySelectorAll('button,[role="button"]');
@@ -3035,8 +3010,6 @@ var lh=$$("h1,h2,p").find(function(h){var t=(h.textContent||"").trim().toLowerCa
         }
       }
     }else{
-      var deskG=D.getElementById('w-desk-gear-btn');
-      if(deskG)deskG.remove();
       var deskW=D.getElementById('w-desk-lib-wp');
       if(deskW)deskW.remove();
 
