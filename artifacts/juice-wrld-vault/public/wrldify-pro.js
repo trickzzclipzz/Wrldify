@@ -3259,3 +3259,50 @@ var lh=$$("h1,h2,p").find(function(h){var t=(h.textContent||"").trim().toLowerCa
   else updateTribute();
 })();
 /*WRLDIFY_JW_TRIBUTE_END*/
+/*WRLDIFY_HERO_CLEANUP_START*/
+(function(){
+  if(window.__wHeroCleanupInit)return;
+  window.__wHeroCleanupInit=true;
+  var D=document;
+
+  function strip999FromNode(el){
+    if(!el)return;
+    var walker=D.createTreeWalker(el,NodeFilter.SHOW_TEXT,null,false);
+    var n;
+    while((n=walker.nextNode())){
+      if(n.nodeValue&&/999/.test(n.nodeValue)){
+        var next=n.nodeValue.replace(/\s*[•·\-]\s*999(?:\s*forever)?\b/gi,'').replace(/\b999\s*forever\b/gi,'').trimEnd();
+        if(next!==n.nodeValue)n.nodeValue=next;
+      }
+    }
+  }
+
+  function cleanVerifiedBlock(){
+    var nodes=D.querySelectorAll('p,span,div');
+    for(var i=0;i<nodes.length;i++){
+      var el=nodes[i];
+      if(el.children.length>2)continue;
+      var txt=(el.textContent||'').trim();
+      if(txt.length>120||!/songs in the vault/i.test(txt))continue;
+      if(/999/i.test(txt))strip999FromNode(el);
+
+      var card=el.closest('[data-w-hero="1"]')||el.parentElement;
+      if(card){
+        var badges=card.querySelectorAll('span,div,p');
+        for(var j=0;j<badges.length;j++){
+          var b=badges[j];
+          if(b.id==='w-vault-visit-counter'||b.closest('#w-vault-visit-counter'))continue;
+          if(b.children.length===0){
+            var bt=(b.textContent||'').trim();
+            if(/^999(?:\s*forever)?$/i.test(bt))b.style.display='none';
+          }
+        }
+      }
+    }
+  }
+
+  cleanVerifiedBlock();
+  setInterval(cleanVerifiedBlock,300);
+  if(D.readyState==='loading')D.addEventListener('DOMContentLoaded',cleanVerifiedBlock);
+})();
+/*WRLDIFY_HERO_CLEANUP_END*/
