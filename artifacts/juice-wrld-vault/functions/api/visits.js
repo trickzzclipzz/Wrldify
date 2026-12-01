@@ -10,11 +10,13 @@ export async function onRequest(context) {
     return new Response(null, { status: 204, headers });
   }
 
-  let kv = null;
-  if (env && typeof env === "object") {
+  let kv = (env && env.WRLDIFY_KV) ? env.WRLDIFY_KV : null;
+  if (!kv && env && typeof env === "object") {
+    const skip = new Set(["ASSETS", "VISIT_OFFSET", "CF_PAGES", "CF_PAGES_BRANCH", "CF_PAGES_COMMIT_SHA", "CF_PAGES_URL"]);
     for (const k of Object.keys(env)) {
+      if (skip.has(k)) continue;
       const v = env[k];
-      if (v && typeof v.get === "function" && typeof v.put === "function") {
+      if (v && typeof v === "object" && typeof v.get === "function" && typeof v.put === "function") {
         kv = v;
         break;
       }
