@@ -2969,7 +2969,6 @@ var lh=$$("h1,h2,p").find(function(h){var t=(h.textContent||"").trim().toLowerCa
   if(window.__wSettingsLauncher)return;
   window.__wSettingsLauncher=true;
   var D=document,W=window;
-  var GEAR_SVG='<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>';
 
   function openSettings(e){
     if(e){e.preventDefault();e.stopPropagation();}
@@ -2980,12 +2979,12 @@ var lh=$$("h1,h2,p").find(function(h){var t=(h.textContent||"").trim().toLowerCa
 
   function ensureLaunchers(){
     if(!D.body)return;
+    var oldMobG=D.getElementById('w-mob-gear-btn');
+    if(oldMobG)oldMobG.remove();
     var oldDeskG=D.getElementById('w-desk-gear-btn');
     if(oldDeskG)oldDeskG.remove();
 
     if(W.innerWidth>=768){
-      var mobG=D.getElementById('w-mob-gear-btn');
-      if(mobG)mobG.remove();
       var mobW=D.getElementById('w-mob-lib-wp');
       if(mobW)mobW.remove();
 
@@ -3012,18 +3011,6 @@ var lh=$$("h1,h2,p").find(function(h){var t=(h.textContent||"").trim().toLowerCa
     }else{
       var deskW=D.getElementById('w-desk-lib-wp');
       if(deskW)deskW.remove();
-
-      if(!D.getElementById('w-mob-gear-btn')){
-        var mg=D.createElement('button');
-        mg.id='w-mob-gear-btn';
-        mg.type='button';
-        mg.title='Settings & Wallpaper';
-        mg.setAttribute('aria-label','Settings and Wallpaper');
-        mg.innerHTML=GEAR_SVG;
-        mg.style.cssText='position:fixed;top:14px;right:14px;width:38px;height:38px;border-radius:999px;border:1px solid rgba(255,255,255,0.22);background:rgba(24,24,30,0.9);color:#fff;display:flex;align-items:center;justify-content:center;z-index:2147483646;backdrop-filter:blur(12px);cursor:pointer;';
-        mg.onclick=openSettings;
-        D.body.appendChild(mg);
-      }
 
       if(!D.getElementById('w-mob-lib-wp')){
         var hdrs=D.querySelectorAll('h1,h2');
