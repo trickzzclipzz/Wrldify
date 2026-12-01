@@ -3237,7 +3237,7 @@ var lh=$$("h1,h2,p").find(function(h){var t=(h.textContent||"").trim().toLowerCa
       var el=headings[i];
       if(el.children.length>1)continue;
       var txt=(el.textContent||'').trim();
-      if(/^(Good morning|Good afternoon|Good evening)$/i.test(txt)){
+      if(/^(Good morning|Good afternoon|Good evening)(?:,\s*.+)?$/i.test(txt)){
         var r=el.getBoundingClientRect();
         if(r.width>0&&r.height>0)return {el:el,pos:'beforebegin'};
       }
@@ -3362,3 +3362,77 @@ var lh=$$("h1,h2,p").find(function(h){var t=(h.textContent||"").trim().toLowerCa
   else updateTribute();
 })();
 /*WRLDIFY_JW_TRIBUTE_END*/
+/*WRLDIFY_GREETING_USER_START*/
+(function(){
+  if(window.__wGreetingUserInit)return;
+  window.__wGreetingUserInit=true;
+  var D=document,W=window;
+
+  function detectSignedInUser(){
+    var btns=D.querySelectorAll('#root button,#root a,#root [role="button"]');
+    var sawSignIn=false;
+    var pillUser='';
+    for(var i=0;i<btns.length;i++){
+      var el=btns[i];
+      if(el.id==='w-wp-desk-gear'||el.id==='w-desk-gear-btn'||el.id==='w-mob-gear-btn')continue;
+      var r=el.getBoundingClientRect();
+      if(r.width<36||r.width>240||r.height<22||r.height>56||r.top<0||r.top>76)continue;
+      if(r.right<W.innerWidth-290)continue;
+      var txt=(el.textContent||'').replace(/\s+/g,' ').trim();
+      if(!txt)continue;
+      if(/^(sign in|log in|login|create account)$/i.test(txt)){
+        sawSignIn=true;
+        continue;
+      }
+      if(/^(settings|search|home|library|install|get app)$/i.test(txt))continue;
+      if(el.querySelector('svg')&&txt.length>=1&&txt.length<=32){
+        pillUser=txt;
+        break;
+      }
+    }
+    if(sawSignIn)return '';
+    try{
+      for(var k=0;k<localStorage.length;k++){
+        var key=localStorage.key(k)||'';
+        if(!/wrldify/i.test(key)||/wp|extra|cache|visit/i.test(key))continue;
+        var raw=localStorage.getItem(key);
+        if(!raw||raw[0]!=='{')continue;
+        var obj=JSON.parse(raw);
+        var u=(obj&&(obj.username||obj.displayName||obj.name))||(obj&&obj.user&&(obj.user.username||obj.user.displayName||obj.user.name));
+        if(typeof u==='string'&&u.trim().length>=1&&u.trim().length<=32){
+          return u.trim();
+        }
+      }
+    }catch(e){}
+    return pillUser;
+  }
+
+  function syncGreeting(){
+    var user=detectSignedInUser();
+    var nodes=D.querySelectorAll('h1,h2,h3,div,p');
+    for(var i=0;i<nodes.length;i++){
+      var el=nodes[i];
+      if(el.children.length>0)continue;
+      if(el.closest('#w-jw-tribute-banner'))continue;
+      var txt=(el.textContent||'').trim();
+      var m=txt.match(/^(Good morning|Good afternoon|Good evening)(?:,\s*(.+))?$/i);
+      if(!m)continue;
+      var r=el.getBoundingClientRect();
+      if(r.width<=0||r.height<=0)continue;
+      var base=m[1];
+      var target=user?(base+', '+user):base;
+      if(txt!==target){
+        el.textContent=target;
+      }
+    }
+  }
+
+  syncGreeting();
+  setInterval(syncGreeting,150);
+  D.addEventListener('click',function(){
+    setTimeout(syncGreeting,30);
+    setTimeout(syncGreeting,180);
+  },true);
+  if(D.readyState==='loading')D.addEventListener('DOMContentLoaded',syncGreeting);
+})();
+/*WRLDIFY_GREETING_USER_END*/
