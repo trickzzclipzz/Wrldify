@@ -1283,7 +1283,6 @@ var lh=$$("h1,h2,p").find(function(h){var t=(h.textContent||"").trim().toLowerCa
   fInp.onchange=function(){if(fInp.files&&fInp.files[0])saveBlob(fInp.files[0]);fInp.value=''};
   D.body.appendChild(fInp);
 
-  window.__wOpenWpModal = function(e){ return openWpModal(e); };
   function openWpModal(e){
     if(e){e.preventDefault();e.stopPropagation();}
     modalOpen=true;
@@ -1546,6 +1545,7 @@ var lh=$$("h1,h2,p").find(function(h){var t=(h.textContent||"").trim().toLowerCa
 
   function injectLibraryBtn(){
     if(W.innerWidth>=768)return;
+    W.__wOpenWpModal=openWpModal;
     if(D.querySelector('.w-wp-lib-btn'))return;
     var els=D.querySelectorAll('button,a,[role="button"],div,span');
     for(var i=0;i<els.length;i++){
@@ -2994,7 +2994,7 @@ var lh=$$("h1,h2,p").find(function(h){var t=(h.textContent||"").trim().toLowerCa
         g.title='Settings & Wallpaper (Ctrl+,)';
         g.setAttribute('aria-label','Settings and Wallpaper');
         g.innerHTML=GEAR_SVG;
-        g.style.cssText='position:fixed;top:12px;right:126px;width:36px;height:36px;border-radius:999px;border:1px solid rgba(255,255,255,0.2);background:rgba(28,28,34,0.92);color:#fff;display:flex;align-items:center;justify-content:center;cursor:pointer;z-index:2147483646;backdrop-filter:blur(12px);';
+        g.style.cssText='position:fixed;top:12px;right:126px;width:36px;height:36px;border-radius:999px;border:1px solid rgba(255,255,255,0.22);background:rgba(28,28,34,0.92);color:#fff;display:flex;align-items:center;justify-content:center;cursor:pointer;z-index:2147483646;backdrop-filter:blur(12px);';
         g.onclick=openSettings;
         D.body.appendChild(g);
       }
@@ -3084,7 +3084,7 @@ var lh=$$("h1,h2,p").find(function(h){var t=(h.textContent||"").trim().toLowerCa
   D.addEventListener('keydown',function(e){
     if((e.ctrlKey||e.metaKey)&&e.key===',')openSettings(e);
   });
-  setInterval(ensureLaunchers,700);
+  setInterval(ensureLaunchers,600);
   if(D.readyState==='loading')D.addEventListener('DOMContentLoaded',ensureLaunchers);
   else ensureLaunchers();
 })();
