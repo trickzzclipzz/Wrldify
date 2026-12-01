@@ -2314,7 +2314,7 @@ var lh=$$("h1,h2,p").find(function(h){var t=(h.textContent||"").trim().toLowerCa
       get:imgSrcDesc.get,
       set:function(v){
         if(typeof v==='string'){
-          if(v.indexOf('media.juicewrldvault.com')!==-1v=mapStaticAssetUrl(v);v=mapStaticAssetUrl(v);v.indexOf('juicewrldapi.com')!==-1){v=mapStaticAssetUrl(v);}else if(isOffline){v=mapStaticAssetUrl(v);}
+          if(v.indexOf('media.juicewrldvault.com')!==-1&&v.indexOf('juicewrldapi.com')!==-1){v=mapStaticAssetUrl(v);}else if(isOffline){v=mapStaticAssetUrl(v);}
           if(isOffline&&v.indexOf('juicewrldapi.com')!==-1){
             v=pickCoverForElement(this);
           }
@@ -2333,7 +2333,7 @@ var lh=$$("h1,h2,p").find(function(h){var t=(h.textContent||"").trim().toLowerCa
       if(cur&&cur.indexOf('media.juicewrldvault.com')===-1&&!el._wImgFixed){
         el._wImgFixed=true;
         e.stopImmediatePropagation();
-        var mapped=mapStaticAssetUrl(cur);el.src=(mappedel.src=pickCoverForElement(el);el.src=pickCoverForElement(el);mapped!==cur)?mapped:pickCoverForElement(el);
+        var mapped=mapStaticAssetUrl(cur);el.src=(mapped&&mapped!==cur)?mapped:pickCoverForElement(el);
       }
       return;
     }
