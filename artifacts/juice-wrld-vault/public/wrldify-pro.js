@@ -3285,10 +3285,10 @@ var lh=$$("h1,h2,p").find(function(h){var t=(h.textContent||"").trim().toLowerCa
 
       var img=D.createElement('img');
       img.id='w-jw-tribute-img';
-      img.src='/wrldify-logo.jpg';
+      img.src='/juicewrld-tribute.jpg';
       img.alt='Juice WRLD';
       img.setAttribute('data-w-fixed','1');
-      img.style.cssText='width:'+px+'px;min-width:'+px+'px;height:'+px+'px;flex:0 0 '+px+'px;object-fit:cover;display:block;box-shadow:4px 0 14px rgba(0,0,0,0.35);';
+      img.style.cssText='width:'+px+'px;min-width:'+px+'px;height:'+px+'px;flex:0 0 '+px+'px;object-fit:cover;object-position:center 22%;display:block;box-shadow:4px 0 14px rgba(0,0,0,0.35);';
 
       var info=D.createElement('div');
       info.style.cssText='padding:0 14px;display:flex;flex-direction:column;justify-content:center;gap:2px;min-width:0;flex:1;';
